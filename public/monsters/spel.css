@@ -91,14 +91,6 @@ input.code{font:clamp(42px,8vw,80px) Bangers,Impact,sans-serif;letter-spacing:.1
 .member.off{opacity:.68}
 .member .monster{max-width:110px}
 .actor{width:clamp(120px,24vw,240px);animation:pop .5s both}
-.scene{display:grid;grid-template-columns:1fr 1fr;width:min(98%,850px);gap:30px}
-.scene .stack{justify-content:flex-end;animation:pop .45s both}
-.scene .stack+.stack{animation-delay:1.15s}
-.scene .box{font-size:clamp(25px,3vw,42px);padding:20px;transform:rotate(-2deg);margin-bottom:20px}
-.scene .stack+.stack .box{transform:rotate(2deg)}
-.scene .speech:after,.scene .speech:before{left:44%}
-.scene .speech:after{margin-left:5px}
-.scene .monster{max-width:175px}
 .question{width:min(100%,1050px);padding:clamp(19px,2.2vw,33px);font-size:clamp(28px,3.3vw,52px);line-height:1.1;transform:rotate(-.8deg);margin-bottom:7px}
 .meter{height:13px;background:#1a1524;border:3px solid var(--ink);width:min(100%,950px);transform:rotate(-.5deg)}
 .meter div{height:100%;background:var(--yellow);transform-origin:left}
@@ -177,9 +169,6 @@ dt{font-size:1.15em;margin-top:15px}dd{margin:4px 0 14px}
  .cast .type{font-size:22px}
  .answers{grid-template-columns:1fr;gap:13px}
  .answer{padding:9px 14px;min-height:58px;gap:12px;border-width:3px;box-shadow:2px 3px var(--ink)}
- .scene{gap:14px}
- .scene .box{font-size:23px;padding:10px}
- .scene .monster{width:85%}
  .tag{padding:5px 9px}
  .member{width:81px}
  .member .tag{font-size:18px}
@@ -203,4 +192,96 @@ dt{font-size:1.15em;margin-top:15px}dd{margin:4px 0 14px}
  .rules{margin-top:20px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+
+/* Kamer herstellen en spelopties */
+[hidden]{display:none!important}
+.continue,.pending{display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 18px;font-size:clamp(20px,2vw,29px);transform:rotate(-1deg);background:var(--ink);color:var(--cream)}
+.continue{color:var(--yellow);margin-top:32px}
+.continue+.rules{margin-top:9px}
+.saveRow{display:flex;align-items:center;gap:12px;padding:16px 0;border-bottom:2px dashed #13121b45}
+.saveRow div{margin-right:auto}.optionGrid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.voiceSettings{padding:10px 15px 15px;background:#ffeaaa;border:2px solid var(--ink);border-radius:8px}
+.voiceSettings .row{justify-content:space-between}
+.voiceSettings .row label{display:flex;align-items:center;gap:10px;margin:0}
+.voiceSettings .row select{width:auto}.voiceSettings .note{margin-bottom:0}
+.editrow select{min-width:0;flex:1.55}
+#people .editrow input{min-width:0;flex:1}
+#people .actions{position:sticky;bottom:-4px;background:var(--cream);padding:10px;z-index:2}
+/* De OG's en de aanhang */
+body:has(.gang){overflow-x:hidden}
+.showTitle{color:var(--yellow);text-shadow:3px 4px var(--ink);transform:rotate(-2deg);animation:slam .35s ease-out;font-size:clamp(40px,6.8vw,108px)}
+.gang{--unit:clamp(90px,calc(85vw / var(--size)),min(220px,30vh));display:flex;justify-content:center;align-items:flex-end;flex-wrap:wrap;width:100%;row-gap:32px;padding:5.5vh 0 3vh}
+.couple{display:flex;align-items:flex-end;justify-content:center}
+.original,.wagon{position:relative;width:var(--unit);display:flex;align-items:center;flex-direction:column}
+.original .monster{width:93%;animation:bob 3s ease-in-out infinite;transform-origin:50% 90%}
+.couple:nth-child(2n) .original .monster{animation-delay:-1s}
+.couple:nth-child(3n) .original .monster{animation-delay:-2.2s}
+.couple .tag{font-size:clamp(17px,calc(var(--unit) * .17),34px);padding:5px 8px;max-width:100%;position:relative;z-index:3}
+.wagon .tag{transform:rotate(3deg);background:var(--yellow);color:var(--ink);border:3px solid var(--ink);padding:2px 6px}
+.wagon{transform-origin:50% 75%}
+.trailer{display:block;width:113%;margin-left:-17%;z-index:1;overflow:visible}
+.rider{width:78%;margin:-5% 0 -21%;transform:rotate(8deg);transform-origin:50% 85%}
+.drive .wagon{animation:rollIn 1.65s cubic-bezier(.16,.62,.34,1) var(--delay) both}
+.drive .tyre{transform-box:fill-box;transform-origin:center;animation:spinIn 1.65s cubic-bezier(.16,.62,.34,1) var(--delay) both}
+.drive .rider{animation:road .27s ease-in-out var(--delay) 6 alternate}
+@keyframes rollIn{0%{transform:translateX(112vw) rotate(3deg)}84%{transform:translateX(-4%) rotate(-5deg)}95%{transform:translateX(2%) rotate(2deg)}100%{transform:none}}
+@keyframes spinIn{from{transform:rotate(1260deg)}to{transform:rotate(0)}}
+@keyframes road{from{transform:translateY(-8%) rotate(-6deg)}to{transform:translateY(3%) rotate(10deg)}}
+/* Naamkaartjes per antwoord */
+#stage:has(.revealStage){padding:clamp(70px,9vh,105px) 5vw 25px}
+.revealStage{display:flex;flex-direction:column;align-items:center;gap:clamp(12px,2vh,28px);width:min(100%,1170px)}
+.recapQ{font:400 clamp(25px,min(3.2vw,4.7vh),48px)/1.07 Boogaloo,sans-serif;letter-spacing:0;max-width:1000px;color:#fff4c8;text-wrap:balance}
+.recapGrid{display:grid;grid-template-columns:1fr 1fr;align-items:stretch;width:100%;column-gap:4%;row-gap:20px}
+.voteCard{position:relative;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;transform:rotate(-1.6deg);transition:opacity .3s}
+.voteCard:nth-child(2n){transform:rotate(1.7deg)}
+.voteCard.covered{opacity:.47}
+.voteCard.absent{grid-column:1/-1;width:60%;justify-self:center;transform:rotate(-.4deg)}
+.votePaper{padding:12px 18px 10px;background:var(--cream);border:4px solid var(--ink);box-shadow:4px 6px 0 var(--ink);border-radius:4px;position:relative}
+.spotlight .votePaper{background:#ffea92;animation:pop .25s both}
+.correct .votePaper{background:#b3ef6c;animation:pop .25s both}
+.vTop,.vBase,.voters,.flag{display:flex;align-items:center;justify-content:center}
+.vTop{gap:14px;font-size:clamp(22px,min(2.5vw,4vh),39px);line-height:1.1;text-wrap:balance}
+.vTop .type{background:var(--ink);color:white;min-width:1.3em;padding:3px 4px}
+.correct .vTop .i{stroke-width:4}
+.vBase{gap:10px;font-size:clamp(17px,1.45vw,22px);min-height:1.2em;margin-top:5px}
+.verdict{font-family:Bangers,Impact;letter-spacing:.04em}
+.penalty{color:#aa183e}
+.voters{min-height:clamp(33px,5.2vh,63px);flex-wrap:wrap;gap:7px;position:relative;margin:0 0 -6px;z-index:1;align-items:flex-end}
+.flag{gap:3px;padding:1px 9px 1px 1px;border:3px solid var(--ink);background:var(--swatch);color:var(--ink);font:clamp(17px,1.7vw,25px)/1 Bangers,Impact;letter-spacing:.055em;transform:rotate(-3deg);max-width:100%}
+.flag:nth-child(2n){transform:rotate(4deg)}
+.flag .monster{width:1.8em;min-width:1.2em;flex:none;margin-top:-.6em}
+.spotlight .flag{animation:slam .28s cubic-bezier(.05,.94,.33,1.3) calc(.16s + var(--n)*.18s) both}
+.crowded .flag{font-size:17px}
+.revealStage .actions{margin-top:4px}
+.revealStage .recapNote{font-size:clamp(19px,2vw,28px)}
+@media(max-height:780px) and (min-width:681px){
+ #stage:has(.revealStage){padding:28px 6% 20px}
+ .revealStage{gap:12px}.revealStage .actions{gap:15px}
+ .recapGrid{row-gap:12px}.flag{font-size:19px}
+ .votePaper{padding:10px 12px 5px}
+ .revealStage .btn{min-height:40px;padding:9px 18px}
+}
+@media(max-width:680px){
+ #people .editrow{display:grid;grid-template-columns:40px minmax(0,1fr) 32px}
+ #people .editrow button:first-child{grid-row:1/3}
+ #people .editrow select{grid-column:2;grid-row:2;padding:4px;font-size:17px}
+ .optionGrid{gap:10px;font-size:18px}.saveRow{flex-wrap:wrap}
+ .gang{--unit:clamp(76px,calc(87vw / var(--size)),138px)}
+ .gang:has(.couple:nth-child(4)){--unit:22vw}
+ .couple .tag{font-size:16px;padding:4px 6px}
+ .revealStage{gap:15px}.revealStage .row{gap:8px}
+ .recapQ{font-size:23px}
+ .recapGrid{gap:13px 10px}
+ .voteCard.absent{width:90%}
+ .votePaper{padding:9px 4px 6px;border-width:3px;box-shadow:2px 3px var(--ink)}
+ .flag,.crowded .flag{font-size:15px;padding-right:4px;border-width:2px}
+ .vTop{font-size:20px;gap:5px;flex-direction:column}
+ .vTop .i{position:absolute;top:8px;right:9px}
+ .vBase{font-size:16px;flex-direction:column;gap:3px}
+ .voters{gap:10px 3px}
+ .revealStage .actions{gap:10px}
+ .pending{font-size:20px}
+ .continue{font-size:19px;margin-top:20px}
+}
 

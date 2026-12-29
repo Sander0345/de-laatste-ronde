@@ -1,0 +1,144 @@
+'use strict';
+// A single synchronous write commits all game data before a state is broadcast.
+const prefix='dlr.monsters.2.';
+let owner=false,gameId='',saveError=false,waitAll=true,frozen=null,heartbeat=0,
+ revealTask,hostRetryTask,lastTick=0,pending=null,templateName=quizTemplate.naam;
+const keyFor=code=>'host.'+code;
+function getLocal(k){
+ for(const type of ['localStorage','sessionStorage']){
+  try{const item=window[type].getItem(prefix+k);if(item)return JSON.parse(item)}catch{}
+ }
+ return null
+}
+function putLocal(k,value){
+ const s=JSON.stringify(value);
+ try{localStorage.setItem(prefix+k,s);return true}catch{}
+ try{sessionStorage.setItem(prefix+k,s)}catch{}
+ return false
+}
+function clearLocal(k){
+ for(const t of ['localStorage','sessionStorage'])try{window[t].removeItem(prefix+k)}catch{}
+}
+function readRoom(code){
+ if(!/^\d{6}$/.test(code))return null;
+ const x=getLocal(keyFor(code));
+ if(!x||x.room!==code||!x.gameId||!Array.isArray(x.players)||!x.players.length||x.players.length>24||
+  !Array.isArray(x.questions)||!x.questions.length||!x.questions.every(validQuestion)||!x.questions[x.idx]||
+  !['lobby','intro','ask','reveal','board','final'].includes(x.phase))return null;
+ return x
+}
+function savedRooms(){
+ const codes=new Set();
+ for(const t of ['localStorage','sessionStorage']){
+  try{for(let i=0;i<window[t].length;i++){
+   const k=window[t].key(i);
+   if(k?.startsWith(prefix+'host.'))codes.add(k.slice(-6))
+  }}catch{}
+ }
+ return [...codes].map(readRoom).filter(Boolean).sort((a,b)=>b.at-a.at)
+}
+function position(x){
+ const n=x.idx+1,part={lobby:'Lobby',intro:'Intro ronde '+Math.ceil(n/4),ask:'Vraag '+n+' van '+x.questions.length,reveal:'Antwoord '+n+' van '+x.questions.length,board:'Tussenstand',final:'Eindstand'};
+ return part[x.phase]||'Pauze'
+}
+function remember(){
+ if(role!=='host'||!owner||!room)return;
+ const at=Date.now();
+ const data={at,room,gameId,phase,seq,idx,questions,templateName,seconds,waitAll,speak,sips,sound,voiceId,pace,
+  slide,showPaused,slideSeconds,sipCount,remainingMs:showDue?Math.max(0,showDue-at):remainingMs,left:frozen??(ends?Math.max(0,ends-at):null),
+  players:players.map(({id,name,color,look,behind,score,pick,delta,token})=>
+   ({id,name,color,look,behind,score,pick,delta,token}))};
+ lastTick=at;
+ if(!putLocal(keyFor(room),data)&&!saveError){saveError=true;message('Opslaan lukt niet blijvend. Laat dit tabblad open.')}
+}
+function hostHistory(){
+ try{history.replaceState({dlrHost:room},'',location.pathname+location.search)}catch{}
+}
+function resume(code){
+ const x=readRoom(code);if(!x){home();message('Er is geen opgeslagen kamer op dit apparaat.');return}
+ reset();role='host';room=x.room;gameId=x.gameId;reopen=true;seq=x.seq;idx=x.idx;phase=x.phase;
+ questions=x.questions;templateName=x.templateName||quizTemplate.naam;seconds=x.seconds;waitAll=x.waitAll!==false;
+ speak=x.speak;sips=x.sips;sound=x.sound;voiceId=x.voiceId||'';pace=x.pace||1;
+ players=x.players.map(p=>({...p,online:false,conn:null}));roster=players.map(({name,color,look,behind})=>({name,color,look,behind}));
+ frozen=x.left;slide=x.slide||0;showPaused=!!x.showPaused;slideSeconds=x.slideSeconds??3;sipCount=x.sipCount??3;remainingMs=x.remainingMs??null;
+ hostHistory();bindHost()
+}
+function restoreButton(){
+ const x=savedRooms()[0];if(!x)return '';
+ return `<button type="button" class="continue" data-a="resume" data-id="${x.room}">${icon('again')} Hervat spel · ${position(x)}</button>`
+}
+function openHost(){
+ const saved=savedRooms();
+ if(!saved.length)return host();
+ modal('Verder spelen?',`<p>Open een bewaarde kamer. Spelers met de quiz nog open verbinden vanzelf.</p>
+ ${saved.map(x=>`<div class="saveRow"><div><h3>${x.room}</h3>${position(x)} · ${x.players.filter(p=>p.token).length} spelers</div>
+ ${btn('resume','Hervat','primary small',`data-id="${x.room}"`)}
+ ${btn('discard','Wis','small',`data-id="${x.room}"`)}</div>`).join('')}
+ <div class="actions">${btn('newHost','Nieuwe kamer')}</div>`)
+}
+function pauseTime(){
+ if(ends){frozen=Math.max(0,ends-Date.now());ends=0}
+ clearTimeout(revealTask);stopShow();remember()
+}
+function thawTime(){
+ if(frozen!==null&&phase==='ask'){ends=Date.now()+frozen;frozen=null}
+}
+function pauseRoom(){
+ if(role!=='host')return;
+ pauseTime();home()
+}
+function endRoom(){
+ if(role!=='host')return;
+ for(const [conn] of connections)send(conn,{t:'ended'});
+ clearLocal(keyFor(room));owner=false;
+ const old=peer;peer=null;home();setTimeout(()=>old?.destroy(),220)
+}
+function clientSave(){
+ if(role!=='player'||!token)return;
+ putLocal('seat.'+room,{gameId,token,pending})
+}
+function trackAnswer(i){
+ if(!last||last.phase!=='ask'||last.pick>=0||pending)return;
+ pending={rev:last.rev,i};clientSave();
+ if(link?.open)send(link,{t:'answer',...pending});else if(!joining)dial();
+ stage.querySelectorAll('.answer').forEach(b=>b.disabled=true);
+ const status=$('#pickStatus');if(status)status.textContent='Antwoord versturen…'
+}
+function acknowledge(d){
+ if(!pending||!d.ready)return;
+ if(d.phase==='ask'&&pending.rev===d.rev&&d.pick===-1&&!d.locked){
+  send(link,{t:'answer',...pending});return
+ }
+ pending=null;clientSave()
+}
+function checkReveal(){
+ clearTimeout(revealTask);
+ if(!isHost()||phase!=='ask'||!waitAll||!ready||!live().length||live().some(p=>p.pick<0))return;
+ const revision=seq;
+ revealTask=setTimeout(()=>{
+  if(!isHost()||!ready||phase!=='ask'||seq!==revision||live().some(p=>p.pick<0))return;
+  if(dlg.open&&dlg.querySelector('[data-a="forceReveal"]'))dlg.close();
+  next()
+ },1000)
+}
+function pendingList(v){
+ if(v.phase!=='ask'||!v.waitAll)return '';
+ const remaining=v.list.filter(p=>!p.answered);
+ if(!remaining.length)return `<p class="light" role="status">Iedereen heeft geantwoord!</p>`;
+ if(!isHost())return v.pick>=0?`<p class="light">Nog ${remaining.length} te gaan.</p>`:'';
+ const names=remaining.map(p=>esc(p.name)+(p.online?'':' (offline)')).join(', ');
+ return `<div class="pending" role="status">Wachten op ${names}</div>`
+}
+function preserve(){
+ if(role==='host')remember()
+}
+window.addEventListener('pagehide',()=>{
+ if(role==='host')pauseTime();
+ if(role==='host'||role==='player'){
+  const p=peer;peer=null;link=null;ready=false;joining=false;
+  clearTimeout(reTimer);clearTimeout(connectTimer);clearTimeout(hostRetryTask);
+  connections.clear();players.forEach(p=>{p.online=false;p.conn=null});p?.destroy()
+ }
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)preserve()});
+

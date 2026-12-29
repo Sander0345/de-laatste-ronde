@@ -1,10 +1,5 @@
 'use strict';
 const testNames=['Fien','Bo','Mats','Pip','Mo','Suus','Raf','Ties'];
-const stories=[
- ['De groepsapp','Fien','Ik ben er met vijf minuten.','Bo','Je staat nog in de douche. Ik hoor de galm.'],
- ['De borrelplank','Mats','Wie heeft er één bitterbal laten liggen?','Pip','Dat is de punt van mijn neus.'],
- ['Bijna twaalf','Mo','Ik heb het vuurwerk op slow motion gefilmd.','Suus','Mooi. Dan zijn we rond april klaar met kijken.']
-];
 const samples=[
  ['De groepsapp heet ‘Oud & Nieuw 2026’. Hoe vaak komt de letter U in die naam voor?',['Eén keer','Twee keer','Drie keer','Vier keer'],1,'Eén in oud en één in nieuw. Die in groepsapp telde niet mee.'],
  ['Je appt om 22.48 uur ‘nog een kwartiertje’. Hoe laat begint de groep je te bellen?',['22.53 uur','23.13 uur','23.03 uur','Morgen pas'],2,'Om 23.03 uur. Je schoenen staan dan nog boven.'],
@@ -19,5 +14,24 @@ const samples=[
  ['Als je om 23.59.50 bij tien begint met aftellen en elke seconde een getal zegt, wat zeg je om 23.59.57?',['Twee','Drie','Vier','Vijf'],1,'Drie. Als je tenminste netjes bij tien begon.'],
  ['Welke datum is het precies 48 uur na 31 december 2026 om 23.59 uur?',['1 januari 2027','31 december 2027','3 januari 2027','2 januari 2027'],3,'2 januari. De kerstboom staat er gewoon nog.']
 ];
-const defaultQuestions=()=>samples.map(([q,a,k,j],i)=>({q,a:a.slice(),k,j,s:[1,1,1,2][i%4]}));
 
+
+function templateQuestions(){
+ const set=quizTemplate.vragen;
+ if(!Array.isArray(set)||!set.length)return null;
+ const mapped=set.map(v=>({
+  q:String(v.vraag||'').trim(),
+  a:Array.isArray(v.antwoorden)?v.antwoorden.map(x=>String(x).trim()):[],
+  k:['A','B','C','D'].indexOf(String(v.goed).trim().toUpperCase()),
+  j:String(v.uitleg||''),s:[0,1,2,3,4,5].includes(v.slokken)?v.slokken:null,
+  spoken:String(v.spreektekst||'').trim()
+ }));
+ return mapped.every(validQuestion)?mapped:null
+}
+function validQuestion(v){
+ return !!v&&typeof v.q==='string'&&v.q.trim()&&Array.isArray(v.a)&&v.a.length===4&&
+ v.a.every(a=>typeof a==='string'&&a.trim())&&Number.isInteger(v.k)&&v.k>=0&&v.k<4
+}
+function defaultQuestions(){
+ return templateQuestions()||samples.map(([q,a,k,j],i)=>({q,a:a.slice(),k,j,s:null}))
+}
