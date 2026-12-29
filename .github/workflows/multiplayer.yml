@@ -1,0 +1,29 @@
+name: Speeltest met drie telefoons
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - public/app.js
+      - test/multiplayer.py
+      - .github/workflows/multiplayer.yml
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Testschermen voorbereiden
+        run: |
+          python3 -m venv "$RUNNER_TEMP/quiz"
+          "$RUNNER_TEMP/quiz/bin/pip" install playwright==1.56.0
+          npm install --prefix "$RUNNER_TEMP/peer" --no-audit --no-fund --ignore-scripts peer@1.0.2
+      - name: Speel met een lokale PeerServer en vier browsersessies
+        run: |
+          python3 -m http.server 8191 --bind 127.0.0.1 >/dev/null 2>&1 &
+          node -e "require('$RUNNER_TEMP/peer/node_modules/peer').PeerServer({port:9055,host:'127.0.0.1',path:'/'})" &
+          "$RUNNER_TEMP/quiz/bin/python" -u test/multiplayer.py
