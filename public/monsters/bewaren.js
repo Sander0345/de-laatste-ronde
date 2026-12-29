@@ -1,7 +1,7 @@
 'use strict';
 // A single synchronous write commits all game data before a state is broadcast.
 const prefix='dlr.monsters.2.';
-let owner=false,gameId='',saveError=false,waitAll=true,frozen=null,heartbeat=0,
+let closing=false,owner=false,gameId='',saveError=false,waitAll=true,frozen=null,heartbeat=0,
  revealTask,hostRetryTask,lastTick=0,pending=null,templateName=quizTemplate.naam;
 const keyFor=code=>'host.'+code;
 function getLocal(k){
@@ -44,10 +44,10 @@ function position(x){
 function remember(){
  if(role!=='host'||!owner||!room)return;
  const at=Date.now();
- const data={at,room,gameId,phase,seq,idx,questions,templateName,seconds,waitAll,speak,sips,sound,voiceId,pace,
+ const data={at,closing,roomSecret,room,gameId,phase,seq,idx,questions,templateName,seconds,waitAll,speak,sips,sound,voiceId,pace,
   slide,showPaused,slideSeconds,sipCount,remainingMs:showDue?Math.max(0,showDue-at):remainingMs,left:frozen??(ends?Math.max(0,ends-at):null),
-  players:players.map(({id,name,color,look,behind,score,pick,delta,token})=>
-   ({id,name,color,look,behind,score,pick,delta,token}))};
+  players:players.map(({id,name,color,look,behind,score,pick,delta,token,voteNo})=>
+   ({id,name,color,look,behind,score,pick,delta,token,voteNo}))};
  lastTick=at;
  if(!putLocal(keyFor(room),data)&&!saveError){saveError=true;message('Opslaan lukt niet blijvend. Laat dit tabblad open.')}
 }
@@ -56,11 +56,11 @@ function hostHistory(){
 }
 function resume(code){
  const x=readRoom(code);if(!x){home();message('Er is geen opgeslagen kamer op dit apparaat.');return}
- reset();role='host';room=x.room;gameId=x.gameId;reopen=true;seq=x.seq;idx=x.idx;phase=x.phase;
+ reset();role='host';room=x.room;roomSecret=x.roomSecret||'';gameId=x.gameId;reopen=true;seq=x.seq;idx=x.idx;phase=x.phase;
  questions=x.questions;templateName=x.templateName||quizTemplate.naam;seconds=x.seconds;waitAll=x.waitAll!==false;
  speak=x.speak;sips=x.sips;sound=x.sound;voiceId=x.voiceId||'';pace=x.pace||1;
  players=x.players.map(p=>({...p,online:false,conn:null}));roster=players.map(({name,color,look,behind})=>({name,color,look,behind}));
- frozen=x.left;slide=x.slide||0;showPaused=!!x.showPaused;slideSeconds=x.slideSeconds??3;sipCount=x.sipCount??3;remainingMs=x.remainingMs??null;
+ closing=!!x.closing;frozen=x.left;slide=x.slide||0;showPaused=!!x.showPaused;slideSeconds=x.slideSeconds??3;sipCount=x.sipCount??3;remainingMs=x.remainingMs??null;
  hostHistory();bindHost()
 }
 function restoreButton(){
@@ -95,36 +95,47 @@ function endRoom(){
 }
 function clientSave(){
  if(role!=='player'||!token)return;
- putLocal('seat.'+room,{gameId,token,pending})
+ putLocal('seat.'+room,{gameId,token,pending,invitation,relay:!!link?.isRelay})
 }
 function trackAnswer(i){
- if(!last||last.phase!=='ask'||last.pick>=0||pending)return;
- pending={rev:last.rev,i};clientSave();
+ if(!last||last.phase!=='ask'||last.locked||(last.secs&&clientUntil<=Date.now()))return;
+ if((pending?.i??last.pick)===i)return;
+ pending={rev:last.rev,i,num:Math.max(last.num||0,pending?.num||0)+1};clientSave();
  if(link?.open)send(link,{t:'answer',...pending});else if(!joining)dial();
- stage.querySelectorAll('.answer').forEach(b=>b.disabled=true);
- const status=$('#pickStatus');if(status)status.textContent='Antwoord versturen…'
+ markChoice(i,'Je keuze wordt verzonden…')
+}
+function markChoice(i,text){
+ stage.querySelectorAll('.answer').forEach((el,k)=>{
+  el.classList.toggle('selected',k===i);el.setAttribute('aria-pressed',String(k===i))
+ });
+ const status=$('#pickStatus');if(status)status.textContent=text
 }
 function acknowledge(d){
  if(!pending||!d.ready)return;
- if(d.phase==='ask'&&pending.rev===d.rev&&d.pick===-1&&!d.locked){
+ if(d.phase==='ask'&&pending.rev===d.rev&&!d.locked&&pending.num>(d.num||0)){
   send(link,{t:'answer',...pending});return
  }
  pending=null;clientSave()
 }
 function checkReveal(){
  clearTimeout(revealTask);
- if(!isHost()||phase!=='ask'||!waitAll||!ready||!live().length||live().some(p=>p.pick<0))return;
+ if(!isHost()||phase!=='ask'||!ready||!live().length||live().some(p=>p.pick<0))return;
+ if(!closing){
+  closing=true;ends=Date.now()+3000;
+  if(dlg.open&&dlg.querySelector('[data-a="forceReveal"]'))dlg.close()
+ }
  const revision=seq;
- revealTask=setTimeout(()=>{
-  if(!isHost()||!ready||phase!=='ask'||seq!==revision||live().some(p=>p.pick<0))return;
-  if(dlg.open&&dlg.querySelector('[data-a="forceReveal"]'))dlg.close();
+ function lock(){
+  if(!isHost()||!ready||phase!=='ask'||seq!==revision||!closing)return;
+  if(ends>Date.now()){revealTask=setTimeout(lock,ends-Date.now());return}
   next()
- },1000)
+ }
+ revealTask=setTimeout(lock,Math.max(0,ends-Date.now()))
 }
 function pendingList(v){
  if(v.phase!=='ask'||!v.waitAll)return '';
  const remaining=v.list.filter(p=>!p.answered);
- if(!remaining.length)return `<p class="light" role="status">Iedereen heeft geantwoord!</p>`;
+ if(!remaining.length)return '';
  if(!isHost())return v.pick>=0?`<p class="light">Nog ${remaining.length} te gaan.</p>`:'';
  const names=remaining.map(p=>esc(p.name)+(p.online?'':' (offline)')).join(', ');
  return `<div class="pending" role="status">Wachten op ${names}</div>`
@@ -133,7 +144,7 @@ function preserve(){
  if(role==='host')remember()
 }
 window.addEventListener('pagehide',()=>{
- if(role==='host')pauseTime();
+ if(role==='host'){pauseTime();relayHost?.destroy();relayHost=null}
  if(role==='host'||role==='player'){
   const p=peer;peer=null;link=null;ready=false;joining=false;
   clearTimeout(reTimer);clearTimeout(connectTimer);clearTimeout(hostRetryTask);

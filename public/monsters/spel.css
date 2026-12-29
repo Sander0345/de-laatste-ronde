@@ -285,3 +285,27 @@ body:has(.gang){overflow-x:hidden}
  .continue{font-size:19px;margin-top:20px}
 }
 
+
+.countdown{background:var(--yellow);color:var(--ink);box-shadow:3px 4px var(--ink);font-size:clamp(23px,2.4vw,36px)}
+.meter:has(#bar){margin:-5px 0}
+#waiting:empty{display:none}
+.answer.selected{outline:3px solid var(--cream);outline-offset:3px}
+.answer.selected .type{background:var(--ink);color:var(--yellow)}
+.personal{background:#ff938e;display:flex;align-items:center;justify-content:center;gap:20px;transform:rotate(-2deg);width:min(98%,550px);padding:15px 20px;border:5px solid var(--ink);box-shadow:5px 6px var(--ink);animation:slam .36s ease-out;position:relative;z-index:1}
+.personal.won{background:#b3ef6c}
+.personal .monster{width:24%;max-width:107px;transform:rotate(8deg)}
+.personal .type{font-size:clamp(46px,12.5vw,86px);line-height:1}
+.personal .myName{font:24px/1 Boogaloo, sans-serif}
+#routeState{font-size:16px}
+@media(max-width:680px){
+ #stage:has(.answers){gap:15px}
+ .personal{padding:10px;gap:12px}
+ .personal .myName{font-size:20px}
+ .personal .monster{width:22%}
+ .personal.won .type{font-size:clamp(36px,10.6vw,65px)}
+ #pickStatus{font-size:20px}
+ #stage:has(.personal){justify-content:flex-start}
+ .revealStage:has(.personal) .recapQ{margin-top:5px;font-size:20px}
+ .answer:after{font-size:16px}
+}
+

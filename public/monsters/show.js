@@ -87,13 +87,17 @@ function revealScreen(v,mine){
   <div class="votePaper"><div class="vTop"><strong class="type">${'ABCD–'[i]}</strong><span>${esc(title)}</span>${good?icon('ok'):''}</div>
   <div class="vBase"><span>${count}</span>${foot?`<span class="verdict ${wrong?'penalty':''}">${foot}</span>`:''}</div></div></div>`
  }).join('');
- const my=done&&mine?(v.pick===r.k?'Goed! +100 punten'+(r.s?' · Je gaat vrijuit.':''):(v.pick<0?'Geen antwoord.':'Helaas!')+(r.s?' '+word+'.':'')):'';
+ const win=v.pick===r.k;
+ const my=done&&mine?`<div role="status" class="personal ${win?'won':'missed'}">
+  ${badge(mine)}<div><div class="myName">${esc(mine.name)}</div>
+  <div class="type">${win?'+100 punten':r.s?word:'0 punten'}</div>
+  ${win&&r.s?'<div>Je gaat vrijuit!</div>':''}</div></div>`:'';
  const controls=done?btn('next',ahead+' '+icon('next'),'primary'):`${r.seconds?btn('hold',r.paused?'Verder':'Pauze','small'):''}${btn('slide',v.slide===r.groups.length-1?'Toon uitslag':'Volgend antwoord','primary small')}${v.slide<r.groups.length-1?btn('finishReveal','Direct naar uitslag','small'):''}`;
  return `<section class="revealStage">
- <div class="row">${tag('Vraag <b>'+(v.idx+1)+'</b> / '+v.total)}${tag(done?'Goed antwoord · <b>'+'ABCD'[r.k]+'</b>':v.slide===4?'Geen antwoord':'Antwoord <b>'+'ABCD'[v.slide]+'</b>')}</div>
- <h2 class="light recapQ">${esc(v.question.q)}</h2>
+ <div class="row">${tag('Vraag <b>'+(v.idx+1)+'</b> / '+v.total)}${done?'':tag(v.slide===4?'Geen antwoord':'Antwoord <b>'+'ABCD'[v.slide]+'</b>')}</div>
+ ${my}<h2 class="light recapQ">${esc(v.question.q)}</h2>
  <div class="recapGrid ${v.list.length>10?'crowded':''}">${blocks}</div>
- ${my?`<div class="result">${my}</div>`:''}
- ${done&&r.j?`<p class="light recapNote">${esc(r.j)}</p>`:''}
+ 
+ ${isHost()&&done&&r.j?`<p class="light recapNote">${esc(r.j)}</p>`:''}
  ${isHost()?`<div class="actions">${controls}</div>`:''}</section>`
 }

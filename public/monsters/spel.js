@@ -44,9 +44,9 @@ function page(content,theme=0){
 }
 function reset(){
  resetShow();clearTimeout(revealTask);clearTimeout(hostRetryTask);
- owner=false;saveError=false;gameId='';frozen=null;pending=null;seq=0;
+ owner=false;saveError=false;gameId='';frozen=null;pending=null;seq=0;closing=false;
  if(history.state?.dlrHost)try{history.replaceState(null,'',location.pathname+location.search)}catch{}
- role='home';clearTimeout(reTimer);clearTimeout(connectTimer);quiet();
+ role='home';resetRoutes();clearTimeout(reTimer);clearTimeout(connectTimer);quiet();
  let old=peer;peer=null;link=null;connections.clear();if(old)old.destroy();
  players=[];phase='lobby';idx=0;ends=0;me=-1;retry=0;last=null;joining=false;room='';token='';ready=false;reopen=false;hostTry=0;
  if(dlg.open)dlg.close();message('');
@@ -61,9 +61,9 @@ function home(){
 function rules(){
  modal('Zo speel je mee',`<p>Open <b>Quiz hosten</b> op de laptop en sluit die aan op de tv. Pas in de lobby de namen en vragen aan.</p>
  <p>Scan de QR-code met je telefoon of kies <b>Meespelen</b> en vul de zes cijfers in. Tik op je eigen monster. Eén telefoon per speler.</p>
- <p>De host start de ronde. Tik bij elke vraag één antwoord aan. Goed is 100 punten. Bij een fout antwoord of geen antwoord geeft het spel aan hoeveel slokken. Je kunt dit uitzetten. Water telt ook.</p>
+ <p>De host start de ronde. Tik je antwoord aan. Als iedereen heeft gekozen, heb je nog drie seconden om te wisselen. Goed is 100 punten. Bij een fout antwoord of geen antwoord geeft het spel aan hoeveel slokken. Je kunt dit uitzetten. Water telt ook.</p>
  <p>Na elke vier vragen zie je de stand. De hoogste score wint. Bij gelijke scores deel je de plek.</p>
- <p class="note">Standaard wachten we op iedereen. De laptop bewaart het spel in deze browser. Na een onderbreking kies je Hervat spel. Laat op elke telefoon de quiz open. PeerJS helpt de apparaten verbinding maken. Bewaar de QR-code binnen je groep.</p>
+ <p class="note">Standaard wachten we op iedereen. De laptop bewaart het spel in deze browser. Na een onderbreking kies je Hervat spel. Laat op elke telefoon de quiz open. PeerJS verbindt apparaten rechtstreeks. Met de QR-code of speellink is er bij verbindingsproblemen een extra route via de publieke testserver van EMQX. Spelberichten worden daarvoor op je apparaat versleuteld. Bewaar de QR-code binnen je groep.</p>
  <div class="actions">${btn('demo','Test in je eentje','primary')}${btn('close','Duidelijk')}</div>`)
 }
 function manual(error=''){
@@ -96,7 +96,12 @@ function bindHost(){
   if(p!==peer)return;
   clearTimeout(connectTimer);clearTimeout(hostRetryTask);ready=true;hostTry=0;
   owner=true;reopen=true;hostHistory();thawTime();
-  roomLink=location.href.split(/[?#]/)[0]+'#'+room;
+  let pub='';
+  if(window.nacl&&window.Paho){
+   pub=hex(relayKeys().publicKey);
+   if(!relayHost)relayHost=new RelayHost()
+  }
+  roomLink=location.href.split(/[?#]/)[0]+'?v=3'+fragment(room,pub);
   const qr=qrcode(0,'M');qr.addData(roomLink);qr.make();qrMarkup=qr.createSvgTag(5,20);
   update()
  });
@@ -132,7 +137,7 @@ function bindHost(){
 function hostFailure(reason){
  if(role!=='host')return;
  ready=false;clearTimeout(connectTimer);clearTimeout(hostRetryTask);pauseTime();
- const p=peer;peer=null;connections.clear();
+ const p=peer;peer=null;relayHost?.destroy();relayHost=null;connections.clear();
  players.forEach(p=>{p.online=false;p.conn=null});p?.destroy();
  if(reopen){
   hostTry++;page(`<div class="box panel stack"><h2>Kamer ${room}</h2><p>${reason==='unavailable-id'?'De kamer is nog in gebruik. Sluit het andere hosttabblad als dat nog openstaat.':'We herstellen de verbinding. Je voortgang blijft bewaard.'}</p><p>We proberen het vanzelf opnieuw.</p>${btn('retryHost','Nu verbinden','primary')}${btn('pause','Terug naar start','small')}</div>`);
@@ -166,7 +171,8 @@ function inbox(c,d){
  p.token='';p.online=false;p.conn=null;connections.set(c,-1);send(c,{t:'released'});update()
  }
  if(d.t==='answer'){
-  if(d.rev===seq&&ready&&phase==='ask'&&p.pick<0&&(!ends||Date.now()<ends))answer(p,d.i);
+  if(d.rev===seq&&ready&&phase==='ask'&&(!ends||Date.now()<ends)&&
+    (d.num==null||(Number.isSafeInteger(d.num)&&d.num>(p.voteNo||0))))answer(p,d.i,d.num);
   else send(c,view(id))
  }
 }
@@ -176,12 +182,12 @@ function assign(c,p){
  send(c,{t:'assigned',id:p.id,token:p.token});update()
 }
 function offer(c,error=''){
- send(c,{t:'roster',rev:seq,error,started:phase!=='lobby',slots:players.map(({name,color,look,id,token})=>({name,color,look,id,busy:!!token}))})
+ send(c,{t:'roster',protocol:3,rev:seq,error,started:phase!=='lobby',slots:players.map(({name,color,look,id,token})=>({name,color,look,id,busy:!!token}))})
 }
 function view(id){
  const q=questions[idx],p=players[id],reveal=phase==='reveal',asking=phase==='ask';
  const list=live().map(({name,color,look,id,online,score,pick,delta,behind})=>({name,color,look,id,online,score,behind,answered:pick>=0,delta:reveal?delta:0}));
- return {t:'view',rev:seq,phase,idx,total:questions.length,list,id,round:Math.floor(idx/4),secs:waitAll?0:seconds,slide,waitAll,ready,
+ return {t:'view',rev:seq,phase,idx,total:questions.length,list,id,round:Math.floor(idx/4),secs:closing?3:waitAll?0:seconds,closing,num:p?.voteNo||0,slide,waitAll,ready,
  left:asking&&ends?Math.max(0,ends-Date.now()):0,
  pick:p?.pick??-1,locked:!ready||!asking||!!ends&&Date.now()>=ends,
  question:asking||reveal?{q:q.q,a:q.a}:null,
@@ -189,7 +195,7 @@ function view(id){
 }
 function update(){
  if(!isHost())return;
- scheduleShow();remember();checkReveal();
+ scheduleShow();checkReveal();remember();
  for(const [conn,id] of connections){if(id===-1)offer(conn);else send(conn,view(id))}
  render(view(me))
 }
@@ -202,11 +208,12 @@ function next(force=false){
  if(!isHost()||!ready)return;
  if(phase==='ask'&&!force&&waitAll&&live().some(p=>p.pick<0))return;
  if(phase==='reveal'&&slide<revealEnd())return;
- quiet();resetShow();clearTimeout(revealTask);
+ if(closing&&ends>Date.now())return;
+ quiet();resetShow();clearTimeout(revealTask);closing=false;
  if(phase==='lobby')return startGame();
  if(phase==='intro'||phase==='reveal'&&(idx+1)%4!==0&&idx+1<questions.length){
  if(phase==='reveal')idx++;
- phase='ask';seq++;players.forEach(p=>{p.pick=-1;p.delta=0});
+ phase='ask';seq++;players.forEach(p=>{p.pick=-1;p.voteNo=0;p.delta=0});
  ends=!waitAll&&seconds?Date.now()+seconds*1000:0;
  if(role==='demo')live().slice(1).forEach(p=>p.pick=rand(4));
  say(questions[idx].spoken||questions[idx].q);update();return
@@ -221,34 +228,49 @@ function next(force=false){
  if(phase==='board'){idx++;seq++;phase='intro';update();return}
  if(phase==='final'){if(role==='demo')return home();phase='lobby';idx=0;seq++;players.forEach(p=>{p.score=0;p.pick=-1});update()}
 }
-function answer(p,i){
- if(phase!=='ask'||p.pick>=0||!Number.isInteger(i)||i<0||i>3||ends&&Date.now()>=ends)return;
- p.pick=i;update()
+function answer(p,i,num){
+ if(phase!=='ask'||!ready||!Number.isInteger(i)||i<0||i>3||ends&&Date.now()>=ends)return;
+ p.voteNo=num??(p.voteNo||0)+1;p.pick=i;update()
 }
 
-function join(code){
+function join(code,pub=''){
  reset();role='player';room=code;
  const prior=getLocal('seat.'+code);
  token=prior?.token||'';gameId=prior?.gameId||'';pending=prior?.pending||null;
- try{history.replaceState(null,'','#'+room)}catch{}
+ invitation=pub||prior?.invitation||'';
+ tryRelay=!!invitation&&(!!prior?.relay||new URLSearchParams(location.search).get('net')==='relay');
+ try{history.replaceState(null,'',fragment(room,invitation))}catch{}
  dial()
 }
+let handshakeTimer;
 function dial(){
  if(role!=='player'||joining)return;
  joining=true;clearTimeout(reTimer);clearTimeout(connectTimer);
  let old=peer;peer=null;link=null;old?.destroy();
- if(!last&&!retry)page(`<h2 class="light">${retry?'Opnieuw verbinden…':'Even verbinden…'}</h2>${actor(roster[3])}${tag('Kamer '+room)}`);
- let p;try{p=peer=new Peer({secure:true,debug:0})}catch{return lost()}
- connectTimer=setTimeout(()=>{if(peer===p&&joining)lost()},14000);
+ if(!last&&!retry)page(`<h2 class="light">Even verbinden…</h2>${actor(roster[3])}${tag('Kamer '+room)}<p class="light" id="connecting">We zoeken de host.</p>${btn('join','Andere code','small')}`);
+ let p;try{
+  p=peer=tryRelay&&invitation?new RelayGuest(invitation):new Peer({secure:true,debug:0})
+ }catch{return lost()}
+ if($('#connecting'))$('#connecting').textContent=tryRelay?'Via de extra 5G-route…':'Rechtstreeks verbinden…';
+ connectTimer=setTimeout(()=>{if(peer===p&&joining)lost()},p.isRelay?9000:invitation?3500:7500);
  p.on('error',()=>{if(peer===p&&!link?.open)lost()});
  p.on('open',()=>{
  if(p!==peer||link)return;
- const c=link=p.connect(peerName(room),{reliable:true,serialization:'json'});
- c.on('open',()=>{heartbeat=Date.now();send(c,{t:'identify'})});
+ let c;try{c=link=p.connect(peerName(room),{reliable:true,serialization:'json'})}catch{return lost()}
+ if(!c)return lost();
+ if($('#connecting'))$('#connecting').textContent=p.isRelay?'Via de extra 5G-route…':'Verbinding maken met kamer '+room+'…';
+ c.on('open',()=>{
+  heartbeat=Date.now();send(c,{t:'identify'});
+  clearTimeout(handshakeTimer);
+  handshakeTimer=setTimeout(()=>{
+   if(peer===p&&joining&&link===c&&c.open)send(c,{t:'hello',token:''})
+  },1800)
+ });
  c.on('data',d=>{
  if(peer!==p||!d||c!==link)return;
  heartbeat=Date.now();
  if(d.t==='pong')return;
+ clearTimeout(handshakeTimer);
  if(d.t==='identity'){
   if(gameId&&gameId!==d.gameId){token='';pending=null;clearLocal('seat.'+room)}
   gameId=d.gameId;send(c,{t:'hello',token});return
@@ -258,12 +280,24 @@ function dial(){
  if(d.t==='assigned'){me=d.id;token=d.token;clientSave();if(!last)tone([440,660]);return}
  if(d.t==='released'){token='';pending=null;clearLocal('seat.'+room);me=-1;return}
  if(d.t==='taken'){manual('Je monster zit al op een ander tabblad.');return}
- if(d.t==='roster'){last=d;me=-1;choose(d);return}
+ if(d.t==='roster'){
+ if(d.protocol==null){manual('Deze kamer draait nog op de oude versie. Start een nieuwe kamer op de bijgewerkte site.');return}
+ last=d;me=-1;choose(d);return
+ }
  if(d.t==='view'){
+ if(d.ready==null){manual('De host gebruikt een oude versie. Open een nieuwe kamer met de bijgewerkte quiz.');return}
  acknowledge(d);
  if(d.result?.done&&!last?.result?.done)tone(d.pick===d.result.k?[440,660,880]:[250,175]);
- clientUntil=d.left?Date.now()+d.left:0;
- last=d;render(d)
+ const same=last?.phase==='ask'&&d.phase==='ask'&&last.rev===d.rev&&last.ready===d.ready&&!!$('#pickStatus');
+ const until=d.left?Date.now()+d.left:0;
+ clientUntil=same&&d.closing&&last.closing&&clientUntil?Math.min(clientUntil,until):until;
+ last=d;
+ if(same){
+  markChoice(pending?.i??d.pick,pickMessage(d));$('#waiting').innerHTML=pendingList(d);
+  const el=$('#clock');el.hidden=!d.secs;el.classList.toggle('countdown',!!d.closing);
+  $('.meter').style.visibility=d.secs?'visible':'hidden';
+  stage.querySelectorAll('.answer').forEach(b=>b.disabled=d.locked);tick()
+ }else render(d)
  }
  });
  c.on('close',()=>{if(peer===p)lost()});c.on('error',()=>{if(peer===p)lost()})
@@ -273,16 +307,22 @@ function lost(){
  if(role!=='player')return;
  clearTimeout(connectTimer);clearTimeout(reTimer);joining=false;
  const p=peer;peer=null;link=null;p?.destroy();
- if(token||last||gameId){
+ if(invitation&&!p?.isRelay){
+  tryRelay=true;
+  const note=$('#connecting');if(note)note.textContent='Overschakelen naar de 5G-route…';
+  reTimer=setTimeout(dial,60);return
+ }
+ tryRelay=false;
+ if(token||last||gameId||retry<1){
  retry++;
  if(retry===1||!$('#rejoining'))page(`<div class="stack" id="rejoining">${tag('Kamer '+room)}${actor(last?.list?.find(p=>p.id===me)||roster[0])}<h2 class="light">Even geduld…</h2><p class="light">We zoeken de host. Je doet vanzelf weer mee zodra de kamer terug is.</p>${btn('retry','Nu verbinden','small')}</div>`);
  reTimer=setTimeout(dial,Math.min(6500,750*Math.pow(1.6,Math.min(5,retry-1)))+rand(450));return
  }
- page(`<div class="box panel stack"><h2>Kamer ${esc(room)}</h2><p>Geen contact met de host. Controleer de code en probeer hetzelfde wifi-netwerk als de laptop.</p>${btn('retry','Opnieuw verbinden','primary')}${btn('join','Andere code')}</div>`)
+ page(`<div class="box panel stack"><h2>Kamer ${esc(room)}</h2><p>Geen contact met de host. Controleer of de kamer open is. Gebruik op 5G de nieuwe QR-code of de gekopieerde speellink.</p>${btn('retry','Opnieuw verbinden','primary')}${btn('join','Andere code')}</div>`)
 }
 function choose(v){
  if(v.started){page(`<div class="box stack"><h2>Al begonnen</h2><p>De kamer gaat na dit potje weer open.</p>${btn('home','Terug')}</div>`);return}
- page(`${tag('Kamer <b>'+room+'</b>')}<h2 class="light">Wie ben jij?</h2>
+ page(`${tag('Kamer <b>'+room+'</b>'+(link?.isRelay?' · via 5G-route':''))}<h2 class="light">Wie ben jij?</h2>
  <p class="light">Tik op je eigen monster.</p><div class="roster">${v.slots.map((p)=>`<button class="cast" data-a="claim" data-id="${p.id}" ${p.busy?'disabled':''}>${badge(p)}<span class="type chosen">${esc(p.name)}</span>${p.busy?'<small>Bezet</small>':''}</button>`).join('')}</div>
  ${v.slots.every(p=>p.busy)?'<p class="light">Alle monsters zijn bezet. Vraag de host om er een toe te voegen.</p>':''}`);
  if(v.error)message(v.error)
@@ -296,7 +336,7 @@ function lobby(v){
  <h3>Scan en speel mee</h3><div class="qr" role="img" aria-label="QR-code voor kamer ${room}">${qrMarkup}</div>
  <p>Of vul de kamercode in op</p><div class="url">${esc(location.host+location.pathname)}</div>
  <div class="codeBig">${room.slice(0,3)} ${room.slice(3)}</div>
- ${btn('copy',icon('copy')+' Kopieer speellink','small')}</div>
+ ${btn('copy',icon('copy')+' Kopieer speellink','small')}<span id="routeState" class="note">${esc(relayState||'Extra verbinding starten…')}</span></div>
  <div class="stack">${tag(ready?'In de lobby':'Verbinding herstellen…')}
  <h2 class="light">${n?n+' speler'+(n===1?'':'s')+' klaar':'Wie doet er mee?'}</h2>
  ${v.list.length?lineup(v.list,true):`${actor(roster[0])}<p class="light">Scan de code en kies je eigen monster.</p>`}
@@ -318,19 +358,25 @@ function rank(v){
 }
 function quiz(v,mine){
  if(v.result)return revealScreen(v,mine);
- const canPick=mine&&v.pick<0&&!v.locked&&!pending,count=v.list.filter(p=>p.answered).length;
+ const canPick=mine&&!v.locked,count=v.list.filter(p=>p.answered).length;
  return `<div class="row">${tag('Vraag <b>'+(v.idx+1)+'</b> / '+v.total)}
  ${mine?tag(esc(mine.name)+' · '+mine.score+' pt'):tag(count+' / '+v.list.length+' geantwoord')}
- ${v.secs?'<span class="tag" id="clock"></span>':''}</div>
+ <span class="tag ${v.closing?'countdown':''}" id="clock" ${v.secs?'':'hidden'}></span></div>
  <div class="box speech question">${esc(v.question.q)}</div>
- ${v.secs?'<div class="meter"><div id="bar"></div></div>':''}
+ <div class="meter" style="visibility:${v.secs?'visible':'hidden'}"><div id="bar"></div></div>
  <div class="answers">${v.question.a.map((a,i)=>{
- const marked=v.pick===i;
- return `<button data-a="answer" data-id="${i}" style="--swatch:var(--${['red','blue','yellow','purple'][i]})" class="answer ${marked?'selected':''}" ${canPick?'':'disabled'}><span class="type">${'ABCD'[i]}</span><span>${esc(a)}</span>${marked?'<small>Jij</small>':''}</button>`
+ const marked=(pending?.i??v.pick)===i;
+ return `<button data-a="answer" data-id="${i}" style="--swatch:var(--${['red','blue','yellow','purple'][i]})" aria-pressed="${marked}" class="answer ${marked?'selected':''}" ${canPick?'':'disabled'}><span class="type">${'ABCD'[i]}</span><span>${esc(a)}</span></button>`
  }).join('')}</div>
- ${mine?`<p class="light" id="pickStatus">${v.pick>=0?'Antwoord vastgelegd.':pending?'Antwoord versturen…':!v.ready?'Verbinding herstellen…':v.locked?'De tijd is om.':'Kies één antwoord.'}</p>`:''}
- ${pendingList(v)}
- ${isHost()?`<div class="row">${speak?btn('repeat',icon('sound')+' Herhaal','small'):''}${!v.waitAll?btn('next','Toon antwoord '+icon('next'),'primary'):role==='host'&&count<v.list.length?btn('forceAsk','Toch onthullen','small'):''}</div>`:''}`
+ ${mine?`<p class="light" id="pickStatus">${pickMessage(v)}</p>`:''}
+ <div id="waiting">${pendingList(v)}</div>
+ ${isHost()&&!v.closing?`<div class="row">${speak?btn('repeat',icon('sound')+' Herhaal','small'):''}${!v.waitAll?btn('next','Toon antwoord '+icon('next'),'primary'):role==='host'&&count<v.list.length?btn('forceAsk','Toch onthullen','small'):''}</div>`:''}`
+}
+function pickMessage(v){
+ if(!v.ready)return 'Verbinding herstellen…';
+ if(v.locked)return 'Antwoorden gesloten.';
+ if(pending)return 'Je keuze wordt verzonden…';
+ return v.pick>=0?'Je kunt je keuze nog wijzigen.':'Kies één antwoord.'
 }
 function render(v){
  const mine=v.list.find(p=>p.id===v.id);
@@ -345,20 +391,21 @@ function render(v){
  if(!v.ready)stage.querySelectorAll('button').forEach(b=>b.disabled=true)
 }
 function tick(){
- const clock=$('#clock');if(!clock)return;
+ const clock=$('#clock');if(!clock||clock.hidden)return;
  const left=isHost()&&frozen!==null?frozen:Math.max(0,(isHost()?ends:clientUntil)-Date.now());
- const n=Math.ceil(left/1000);let t=n?n+' sec':'Tijd om!';
+ const closingNow=isHost()?closing:last.closing;
+ const n=Math.ceil(left/1000);let t=closingNow?(n?'Vast over '+n+'…':'Antwoorden vast!'):n?n+' sec':'Tijd om!';
  if(clock.textContent!==t)clock.textContent=t;
- $('#bar').style.transform='scaleX('+Math.min(1,left/((isHost()?seconds:last.secs)*1000))+')';
- if(!left){document.querySelectorAll('.answer').forEach(e=>e.disabled=true);if($('#pickStatus')&&(isHost()?players[me]?.pick:last?.pick)<0)$('#pickStatus').textContent='De tijd is om.'}
+ $('#bar').style.transform='scaleX('+Math.min(1,left/((closingNow?3:isHost()?seconds:last.secs)*1000))+')';
+ if(!left){document.querySelectorAll('.answer').forEach(e=>e.disabled=true);if($('#pickStatus'))$('#pickStatus').textContent='Antwoorden gesloten.'}
 }
-setInterval(tick,180);
+setInterval(tick,80);
 setInterval(()=>{if(role==='host'&&owner&&(ends||showDue)&&Date.now()-lastTick>=800)remember()},1000);
 
 function settings(){
  modal('Spelopties',`<form id="options">
  <label class="narrow"><input type="checkbox" name="wait" ${waitAll?'checked':''}>Wacht op iedereen</label>
- <p class="note">Zonder tijdslimiet. Na de laatste stem verschijnen de keuzes één voor één. De host kan eerder onthullen.</p>
+ <p class="note">Zonder tijdslimiet. Na de laatste stem heb je nog drie seconden om te wijzigen. Daarna zie je elk antwoord om de beurt. De host kan eerder onthullen.</p>
  <label id="timeField" ${waitAll?'hidden':''}>Tijd per vraag<select name="time">${[15,25,40,60,0].map(n=>`<option value="${n}" ${seconds===n?'selected':''}>${n?n+' seconden':'Handmatig'}</option>`).join('')}</select></label>
  <div class="optionGrid"><label>Per antwoord<select name="slides">${[2,3,5,0].map(n=>`<option value="${n}" ${slideSeconds===n?'selected':''}>${n?n+' seconden':'Handmatig'}</option>`).join('')}</select></label>
  <label>Per fout antwoord<select name="sips">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${(sips?sipCount:0)===n?'selected':''}>${n===0?'Slokken uit':n===1?'1 slok':n+' slokken'}</option>`).join('')}</select></label></div>
@@ -456,7 +503,7 @@ document.addEventListener('click',async e=>{
  else{const root=document.documentElement;await (root.requestFullscreen||root.webkitRequestFullscreen).call(root)}
  }catch{message('Volledig scherm is niet beschikbaar.')}break;
  case 'join':manual();$('#code')?.focus();break;
- case 'retry':retry=0;dial();break;
+ case 'retry':retry=0;joining=false;dial();break;
  case 'host':openHost();break;
  case 'newHost':host();break;
  case 'resume':resume(String(i));break;
@@ -529,6 +576,7 @@ setInterval(()=>{
 document.addEventListener('visibilitychange',wake);window.addEventListener('online',wake);
 window.addEventListener('pageshow',e=>{if(e.persisted)wake()});
 decorate();
-if(/^#[0-9]{6}$/.test(location.hash))join(location.hash.slice(1));
+const invited=location.hash.match(/^#([0-9]{6})(?:[.]([0-9a-f]{64}))?$/);
+if(invited)join(invited[1],invited[2]);
 else if(history.state?.dlrHost&&readRoom(history.state.dlrHost))resume(history.state.dlrHost);
 else home();
