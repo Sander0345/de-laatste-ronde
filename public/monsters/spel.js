@@ -105,7 +105,7 @@ function bindHost(){
    pub=hex(relayKeys().publicKey);
    if(!relayHost)relayHost=new RelayHost()
   }
-  roomLink=location.href.split(/[?#]/)[0]+'?v=5'+fragment(room,pub);
+  roomLink=location.href.split(/[?#]/)[0]+'?v=6'+fragment(room,pub);
   const qr=qrcode(0,'M');qr.addData(roomLink);qr.make();qrMarkup=qr.createSvgTag(5,20);
   update()
  });
@@ -191,7 +191,10 @@ function offer(c,error=''){
 function view(id){
  const q=questions[idx],p=players[id],reveal=phase==='reveal',asking=phase==='ask';
  const list=live().map(({name,color,look,id,online,score,totalSips,pick,delta,behind})=>({name,color,look,id,online,score,totalSips,behind,answered:pick>=0,delta:reveal?delta:0}));
- return {t:'view',rev:seq,phase,idx,total:questions.length,list,id,round:Math.floor(idx/4),secs:closing?3:waitAll?0:seconds,closing,num:p?.voteNo||0,slide,waitAll,ready,sips,sipStart,
+ const acts=onBoard(phase)?ceremony(list):null;
+ // v5 phones still use slide to identify the score group.
+ const groupSlide=acts?(acts[slide]?.group??acts[acts.length-1].group+1):slide;
+ return {t:'view',rev:seq,phase,idx,total:questions.length,list,id,round:Math.floor(idx/4),secs:closing?3:waitAll?0:seconds,closing,num:p?.voteNo||0,slide:groupSlide,boardStep:acts?slide:undefined,waitAll,ready,sips,sipStart,
  left:asking&&ends?Math.max(0,ends-Date.now()):0,
  pick:p?.pick??-1,locked:!ready||!asking||!!ends&&Date.now()>=ends,
  question:asking||reveal?{q:q.q,a:q.a}:null,
@@ -521,9 +524,14 @@ document.addEventListener('click',async e=>{
  case 'forceAsk':confirmAction('Nu al onthullen?','Wie nog niet heeft geantwoord, krijgt geen punten voor deze vraag.','forceReveal','Toch onthullen');break;
  case 'forceReveal':dlg.close();if(phase==='ask')next(true);break;
  case 'slide':advanceSlide();break;
+ case 'priorPlayer':if(onBoard(phase))previousPlayer();break;
+ case 'againBoard':if(onBoard(phase))moveBoard(0);break;
  case 'skipBoard':if(onBoard(phase))advanceSlide(true);break;
  case 'finishReveal':advanceSlide(true);break;
- case 'hold':stopShow();showPaused=!showPaused;update();break;
+ case 'hold':
+  if(onBoard(phase))toggleBoardPause();
+  else if(phase==='reveal'){stopShow();showPaused=!showPaused;update()}
+  break;
  case 'test':if(!live().length)confirmAction('Testquiz starten?','Je speelt tegen de andere poppetjes. Na de test open je een nieuwe kamer met een andere code.','demo','Test starten');break;
  case 'demo':host(true);break;
  case 'copy':try{await navigator.clipboard.writeText(roomLink);message('Speellink gekopieerd.')}catch{modal('Speellink',`<input readonly value="${esc(roomLink)}">`);dlg.querySelector('input').select()}break;

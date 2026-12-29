@@ -28,10 +28,7 @@ function scheduleShow(){
 function advanceSlide(finish=false){
  if(!isHost()||!ready)return;
  if(onBoard(phase)){
-  const acts=ceremony(live());
-  if(slide>=acts.length)return;
-  stopShow();remainingMs=null;slide=finish?acts.length:slide+1;
-  ceremonyCue(acts[slide]);update();return
+  moveBoard(finish?ceremony(live()).length:slide+1);return
  }
  if(phase==='intro'&&firstAct()&&slide<3){
   stopShow();remainingMs=null;slide++;
@@ -121,16 +118,53 @@ function scores(list){
  });
  return places
 }
-// Each distinct score is one entrance. Equal scores always share a place.
+// The host advances one player at a time. Ties keep their competition rank.
 function ceremony(list){
- const [first,...rest]=scores(list);
- if(!first)return [];
- const order=[{scene:'start',ms:1450}];
- for(const group of rest.reverse()){
-  order.push({scene:'place',...group,ms:group.pos<=3?2000:Math.min(1900,1200+group.people.length*145)})
- }
- order.push({scene:'drum',ms:2450},{scene:'win',...first,ms:3900});
+ const places=scores(list).reverse();
+ if(!places.length)return [];
+ const order=[{scene:'start',ms:2400,group:0}];
+ places.forEach(({people,pos},i)=>{
+  const won=pos===1;
+  if(won)order.push({scene:'drum',ms:2700,group:i+1});
+  for(const person of people){
+   order.push({scene:won?'win':'place',person,pos,tied:people.length>1,ms:won?6000:5000,group:i+(won?2:1)})
+  }
+ });
  return order
+}
+// Before v6 a saved room and its clients counted groups instead of players.
+function boardStep(acts,group){
+ const index=acts.findIndex(a=>a.group===group);
+ return index<0?acts.length:index
+}
+function boardControls(acts){
+ if(!isHost())return '';
+ const last=slide===acts.length-1;
+ return `<div class="actions boardControls">
+ ${btn('priorPlayer',icon('back')+' Vorige','small',slide<2?'disabled':'')}
+ ${btn('hold',showPaused?'Hervat':'Pauze','small')}
+ ${btn('slide',(last?'Hele stand':'Volgende')+' '+icon('next'),'primary small')}
+ ${last?'':btn('skipBoard','Toon hele stand','small skipStand')}</div>`
+}
+function moveBoard(target){
+ const acts=ceremony(live());
+ if(!isHost()||!ready||!onBoard(phase)||target<0||target>acts.length)return;
+ stopShow();remainingMs=null;slide=target;
+ if(slide===0||slide===acts.length)showPaused=false;
+ ceremonyCue(acts[slide]);update()
+}
+function previousPlayer(){
+ const acts=ceremony(live());
+ let target=slide-1;
+ while(target>0&&!acts[target].person)target--;
+ if(target>0)moveBoard(target)
+}
+function toggleBoardPause(){
+ if(!isHost()||!ready||!onBoard(phase))return;
+ stopShow();showPaused=!showPaused;scheduleShow();remember();
+ // Do not restart the player's entrance or score counter on pause.
+ const control=stage.querySelector('[data-a="hold"]');
+ if(control)control.textContent=showPaused?'Hervat':'Pauze'
 }
 function ceremonyCue(act){
  if(!act||!sound)return;
@@ -142,10 +176,10 @@ function runCounters(){
  if(!window.requestAnimationFrame||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
  const counters=[...stage.querySelectorAll('[data-count]')];
  if(!counters.length)return;
- const start=performance.now();
+ const start=performance.now(),duration=stage.querySelector('.presentation')?420:840;
  function frame(t){
   if(!counters[0].isConnected)return;
-  const progress=Math.min(1,Math.max(0,(t-start)/840));
+  const progress=Math.min(1,Math.max(0,(t-start)/duration));
   for(const el of counters)el.textContent=Math.floor(Number(el.dataset.count)*(1-(1-progress)**3));
   if(progress<1)requestAnimationFrame(frame)
  }
@@ -168,26 +202,34 @@ function shower(){
  return `<div class="paperRain" aria-hidden="true">${Array.from({length:54},(_,i)=>`<i style="left:${i*37%100}%;--delay:${(i%13)*.11}s;--drift:${(i%9-4)*2}vw;--fall:${1.8+i%6*.26}s;background:${castColors[i%9]}"></i>`).join('')}</div>`
 }
 function rank(v){
- const final=v.phase==='final',act=ceremony(v.list)[v.slide];
+ const final=v.phase==='final',acts=ceremony(v.list);
+ const current=v.boardStep??boardStep(acts,v.slide),act=acts[current];
  if(!act)return totals(v);
- const won=act.scene==='win',crowd=act.people?.length||0;
+ const won=act.scene==='win',p=act.person;
  const label=final?'De finale':'Tussenstand · Ronde '+(v.round+1);
+ const revealed=acts.slice(0,current).filter(a=>a.person);
+ const previous=revealed.map(a=>`<span class="rankTile"><b class="type">${a.pos}</b> ${esc(a.person.name)}</span>`).join('');
  let content;
- if(act.scene==='start'||act.scene==='drum'){
+ if(!p){
   const text=act.scene==='start'?(final?'Wie wint de quiz?':'Wie staat er voor?'):(final?'En de winst gaat naar…':'En op één…');
   content=`<div class="suspense">${cup()}<h2 class="light">${text}</h2><div class="rattle" aria-hidden="true"><i></i><i></i><i></i></div></div>`
  }else{
-  const title=won?(final?(crowd>1?'Gedeelde winst!':'De winnaar!'):(crowd>1?'Samen aan kop!':'Op kop!')):(crowd>1?'Gedeelde plek ':'Op plek ')+act.pos;
-  content=`${won?shower():''}<h2 class="light placeTitle">${title}</h2>
-  <div class="winners" style="--faces:${Math.max(1,Math.min(crowd,8))};--max:${crowd>12?11:crowd>6?16:31}svh">
-  ${act.people.map((p,i)=>`<div class="medalist" style="--delay:${Math.min(i*.07,.3)}s;--paper:${paperFor(p)}">
-   <div class="halo">${badge(p)}</div><span class="type awardName">${esc(p.name)}</span></div>`).join('')}</div>
-  <div class="points type">${counter(act.score)} punten</div>`
+  const title=act.tied?'Gedeelde winst':'De winnaar';
+  content=`${won?shower():''}<div class="presentation">
+  <div class="medalist" style="--paper:${paperFor(p)}">
+   <div class="halo">${badge(p)}</div><span class="type awardName">${esc(p.name)}</span>
+  </div>
+  <div class="awardDetails">
+   ${won&&final?tag(title):''}
+   <h2 class="light placeTitle">${act.tied?'<span>Gedeelde </span>plek':'Plek'} <b>${act.pos}</b></h2>
+   <div class="points type">${counter(p.score)} punten</div>
+  </div></div>`
  }
- return `<section class="ceremony ${won?'golden':''}" aria-live="polite">
+ return `<section class="ceremony ${won?'golden':''}">
  <div class="beams" aria-hidden="true"></div>${tag(label)}
- <div class="act">${content}</div>
- ${isHost()?btn('skipBoard','Toon hele stand '+icon('next'),'small'):''}</section>`
+ <div class="act" aria-live="polite" aria-atomic="true">${content}</div>
+ <div class="rankHistory" aria-label="Eerder getoonde plekken">${previous}</div>
+ ${boardControls(acts)}</section>`
 }
 function totals(v){
  const places=scores(v.list),first=places[0];
@@ -208,7 +250,7 @@ function totals(v){
   ${v.sips?`<span class="pSips">${counter(p.totalSips||0)} ${p.totalSips===1?'slok':'slokken'}</span>`:''}</div>`)).join('')}
  </div>
  ${v.sips?`<div class="sipInfo">${sipInfo}${v.sipStart?' · geteld vanaf vraag '+(v.sipStart+1):''}</div>`:''}
- ${isHost()?btn('next',final?(role==='demo'?'Terug naar start':'Terug naar lobby'):'Volgende ronde '+icon('next'),'primary'):''}
+ ${isHost()?`<div class="actions endControls">${btn('againBoard',icon('again')+' Opnieuw bekijken','small')}${btn('next',final?(role==='demo'?'Terug naar start':'Terug naar lobby'):'Volgende ronde '+icon('next'),'primary')}</div>`:''}
  </section>`
 }
 
