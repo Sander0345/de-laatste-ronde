@@ -105,7 +105,7 @@ function bindHost(){
    pub=hex(relayKeys().publicKey);
    if(!relayHost)relayHost=new RelayHost()
   }
-  roomLink=location.href.split(/[?#]/)[0]+'?v=4'+fragment(room,pub);
+  roomLink=location.href.split(/[?#]/)[0]+'?v=5'+fragment(room,pub);
   const qr=qrcode(0,'M');qr.addData(roomLink);qr.make();qrMarkup=qr.createSvgTag(5,20);
   update()
  });
@@ -376,7 +376,7 @@ function pickMessage(v){
 }
 function render(v){
  const mine=v.list.find(p=>p.id===v.id);
- const demo=role==='demo'?tag('Testspel · Jij bent <b>'+esc(mine.name)+'</b>'):'';
+ const demo=role==='demo'&&v.phase==='intro'?tag('Testspel · Jij bent <b>'+esc(mine.name)+'</b>'):'';
  let out;
  if(v.phase==='lobby'){
  out=isHost()?lobby(v):mine?`${tag('Kamer '+room)}${actor(mine)}<h2 class="light">Hoi ${esc(mine.name)}!</h2><p class="light">Je zit erin. Wacht tot de host begint.</p>${lineup(v.list)}${btn('release','Ander poppetje kiezen','small')}`:''

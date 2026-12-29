@@ -152,7 +152,10 @@ function runCounters(){
  frame(start)
 }
 function counter(n){return `<span data-count="${n}">${n}</span>`}
-function namesOf(group){return group.map(p=>esc(p.name)).join(' &amp; ')}
+function namesOf(group){
+ const names=group.map(p=>esc(p.name));
+ return names.length<3?names.join(' &amp; '):names.slice(0,-1).join(', ')+' en '+names[names.length-1]
+}
 function cup(){
  return `<svg aria-hidden="true" class="cup" viewBox="0 0 116 104" stroke="#13121b" stroke-width="5" stroke-linejoin="round" fill="#ffda44">
  <path d="M25 14L4 12Q3 45 34 48L32 39Q13 35 14 22H30ZM90 15L111 12Q111 42 81 49L84 39Q101 34 101 22L83 23Z"/>

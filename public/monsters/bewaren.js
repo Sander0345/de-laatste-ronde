@@ -79,7 +79,7 @@ function openHost(){
  const saved=savedRooms();
  if(!saved.length)return host();
  modal('Verder spelen?',`<p>Open een bewaarde kamer. Spelers met de quiz nog open verbinden vanzelf.</p>
- ${saved.map(x=>`<div class="saveRow"><div><h3>${x.room}</h3>${position(x)} · ${x.players.filter(p=>p.token).length} spelers</div>
+ ${saved.map(x=>`<div class="saveRow"><div><h3>${x.room}</h3>${position(x)} · ${x.players.filter(p=>p.token).length} speler${x.players.filter(p=>p.token).length===1?'':'s'}</div>
  ${btn('resume','Hervat','primary small',`data-id="${x.room}"`)}
  ${btn('discard','Wis','small',`data-id="${x.room}"`)}</div>`).join('')}
  <div class="actions">${btn('newHost','Nieuwe kamer')}</div>`)

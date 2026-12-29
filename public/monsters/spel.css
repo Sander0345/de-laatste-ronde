@@ -104,11 +104,6 @@ input.code{font:clamp(42px,8vw,80px) Bangers,Impact,sans-serif;letter-spacing:.1
 .answer.wrong{background:var(--red)}
 .answer small{margin-left:auto;white-space:nowrap}
 .result{font-size:clamp(23px,2vw,35px);background:var(--ink);color:var(--cream);padding:8px 19px;max-width:1000px}
-.ranking{width:min(100%,670px);display:grid;gap:12px}
-.score{display:flex;text-align:left;align-items:center;padding:5px 16px;gap:15px;font-size:clamp(23px,2.2vw,34px);animation:pop .35s both}
-.score .monster{width:clamp(50px,7vw,73px);flex:none}
-.score:first-child{background:var(--yellow);transform:rotate(-1deg)}
-.score strong{margin-left:auto;white-space:nowrap;font-weight:400}
 #toast{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;padding:10px 18px;text-align:center;z-index:5;pointer-events:none;width:max-content;max-width:95%}
 #toast:empty{display:none}
 dialog{background:var(--cream);color:var(--ink);border:5px solid var(--ink);width:min(94%,660px);padding:clamp(18px,4vw,36px);max-height:88svh;box-shadow:5px 8px 0 var(--ink);border-radius:5px;overscroll-behavior:contain}
@@ -176,7 +171,6 @@ dt{font-size:1.15em;margin-top:15px}dd{margin:4px 0 14px}
  dialog .editrow{gap:7px;padding:5px}
  .editrow input{padding:6px}
  .editrow .square{width:31px;height:31px}
- .score{gap:9px;padding:5px 9px}
 }
 @media(max-height:700px) and (max-width:680px){
  .p0,.p3{display:none}.p1,.p2{width:29vw}
@@ -335,7 +329,7 @@ body:has(.gang){overflow-x:hidden}
  .nine .cast small{font-size:15px;padding:4px 8px;top:24%}
 }
 /* Prijsuitreiking */
-#stage:has(.ceremony,#podium,.totals){padding:74px 4vw 28px;gap:12px}
+#stage:has(.ceremony,.totals){padding:74px 4vw 28px;gap:12px}
 body:has(.ceremony){--bg1:#623786;--bg2:#241b48;--bg3:#100f23}
 body:has(.ceremony.golden){--bg1:#f6ab33;--bg2:#bb493d;--bg3:#451840}
 .ceremony,.totals,.act,.suspense{display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%}
@@ -399,4 +393,40 @@ body:has(.ceremony.golden){--bg1:#f6ab33;--bg2:#bb493d;--bg3:#451840}
  .headline h2{font-size:clamp(31px,9vw,54px)}
 }
 @media(prefers-reduced-motion:reduce){.beams:after,.beams:before{animation:none}.paperRain{display:none}}
+
+
+/* Houd de knoppen ook op een kleine laptop binnen beeld. */
+#stage:has(.revealStage,.ceremony,.totals){overflow-x:clip}
+@media(min-width:801px) and (max-height:840px){
+ #stage:has(.lobby){padding-top:46px;padding-bottom:19px}
+ .lobby .box{padding:18px 14px;gap:8px}
+ .lobby .qr{width:min(212px,27svh)}
+ .lobby .codeBig{font-size:clamp(54px,10svh,78px)}
+ #stage:has(.totals,.ceremony){padding-block:20px;gap:10px}
+ .totals{gap:clamp(12px,2.1svh,18px)}
+ .results{row-gap:8px}
+ .resultRow{padding-block:4px}
+ .resultRow .monster{width:clamp(35px,6.1svh,50px)}
+ .totals .btn{font-size:25px;padding:8px 18px;min-height:50px}
+ .act{min-height:55svh}
+ .headline h2{font-size:clamp(36px,6.6svh,53px)}
+ .headline .cup{width:10svh}
+ #stage:has(.answers){gap:17px;padding:65px 4vw 24px}
+}
+@media(min-width:681px){
+ .revealStage:has(.actions) .personal{width:auto;padding:5px 18px;gap:14px;transform:rotate(-1deg);border-width:3px}
+ .revealStage:has(.actions) .personal .monster{width:clamp(52px,8svh,84px)}
+ .revealStage:has(.actions) .personal .type{font-size:clamp(32px,5svh,56px)}
+ .revealStage:has(.actions) .personal>div{display:flex;align-items:center;gap:12px}
+ .revealStage:has(.actions) .personal .myName{font-size:22px}
+ #stage:has(.revealStage .actions){padding-top:27px;padding-bottom:22px}
+}
+@media(max-width:800px){
+ #stage:has(.totals){padding-block:72px 18px}
+ .totals{gap:13px}
+ .resultRow .monster{width:min(9vw,4.4svh)}
+ .headline h2{margin-top:5px}
+ .sipInfo{font-size:19px;padding:5px 10px}
+ .results{gap:6px}
+}
 
