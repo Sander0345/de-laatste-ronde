@@ -1,5 +1,4 @@
 'use strict';
-const testNames=['Fien','Bo','Mats','Pip','Mo','Suus','Raf','Ties'];
 const samples=[
  ['De groepsapp heet ‘Oud & Nieuw 2026’. Hoe vaak komt de letter U in die naam voor?',['Eén keer','Twee keer','Drie keer','Vier keer'],1,'Eén in oud en één in nieuw. Die in groepsapp telde niet mee.'],
  ['Je appt om 22.48 uur ‘nog een kwartiertje’. Hoe laat begint de groep je te bellen?',['22.53 uur','23.13 uur','23.03 uur','Morgen pas'],2,'Om 23.03 uur. Je schoenen staan dan nog boven.'],

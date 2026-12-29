@@ -5,7 +5,10 @@ const btn=(a,t,cl='',extra='')=>`<button type="button" class="btn ${cl}" data-a=
 const sq=(a,i,t)=>`<button type="button" class="square" data-a="${a}" title="${t}" aria-label="${t}">${icon(i)}</button>`;
 const tag=t=>`<div class="tag">${t}</div>`;
 const actor=p=>`<div class="actor">${badge(p)}</div>`;
-const rosterDefault=()=>testNames.map((name,i)=>({name,color:i,look:i,behind:i===3?2:i===5?4:null}));
+function rosterDefault(){
+ const partners={Anna:'Sander',Iris:'Sam'};
+ return castNames.map((name,i)=>({name,color:i%8,look:100+i,behind:partners[name]?castNames.indexOf(partners[name]):null}))
+}
 let roster=rosterDefault(),questions=defaultQuestions(),seconds=25,speak=!!window.speechSynthesis,sips=true,sound=true;
 let role='home',peer=null,link=null,room='',connections=new Map(),players=[],phase='lobby',idx=0,ends=0,seq=0;
 let me=-1,last=null,clientUntil=0,joining=false,retry=0,reTimer,connectTimer,toastTimer,ready=false,hostTry=0;
@@ -60,7 +63,7 @@ function home(){
 }
 function rules(){
  modal('Zo speel je mee',`<p>Open <b>Quiz hosten</b> op de laptop en sluit die aan op de tv. Pas in de lobby de namen en vragen aan.</p>
- <p>Scan de QR-code met je telefoon of kies <b>Meespelen</b> en vul de zes cijfers in. Tik op je eigen monster. Eén telefoon per speler.</p>
+ <p>Scan de QR-code met je telefoon of kies <b>Meespelen</b> en vul de zes cijfers in. Tik op je eigen poppetje. Eén telefoon per speler.</p>
  <p>De host start de ronde. Tik je antwoord aan. Als iedereen heeft gekozen, heb je nog drie seconden om te wisselen. Goed is 100 punten. Bij een fout antwoord of geen antwoord geeft het spel aan hoeveel slokken. Je kunt dit uitzetten. Water telt ook.</p>
  <p>Na elke vier vragen zie je de stand. De hoogste score wint. Bij gelijke scores deel je de plek.</p>
  <p class="note">Standaard wachten we op iedereen. De laptop bewaart het spel in deze browser. Na een onderbreking kies je Hervat spel. Laat op elke telefoon de quiz open. PeerJS verbindt apparaten rechtstreeks. Met de QR-code of speellink is er bij verbindingsproblemen een extra route via de publieke testserver van EMQX. Spelberichten worden daarvoor op je apparaat versleuteld. Bewaar de QR-code binnen je groep.</p>
@@ -70,18 +73,19 @@ function manual(error=''){
  reset();role='manual';page(`<form id="enter" class="box panel stack speech"><h2>Meespelen</h2><label for="code">Vul de kamercode op het scherm in.</label>
  <input id="code" class="code" aria-label="Kamercode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="off" required>
  ${error?`<p role="alert" class="warn">${esc(error)}</p>`:''}
- <button class="btn primary">Kies je monster ${icon('next')}</button></form>`)
+ <button class="btn primary">Kies je poppetje ${icon('next')}</button></form>`)
 }
-function setupPlayers(){players=roster.map((p,id)=>({...p,id,token:'',online:false,score:0,pick:-1,delta:0,conn:null}))}
+function setupPlayers(){players=roster.map((p,id)=>({...p,id,token:'',online:false,score:0,totalSips:0,pick:-1,delta:0,conn:null}))}
 function host(demo=false){
  reset();role=demo?'demo':'host';
  if(!demo){
+  roster=rosterDefault();
   questions=defaultQuestions();templateName=quizTemplate.naam;waitAll=true;
   gameId=key()
  }
  setupPlayers();
  if(demo){
- players.slice(0,4).forEach((p,i)=>{p.token='test'+i;p.online=true});me=0;ready=true;phase='intro';return update()
+ players.forEach((p,i)=>{p.token='test'+i;p.online=true});me=0;ready=true;phase='intro';return update()
  }
  do{room=String(100000+rand(900000))}while(readRoom(room));bindHost()
 }
@@ -101,7 +105,7 @@ function bindHost(){
    pub=hex(relayKeys().publicKey);
    if(!relayHost)relayHost=new RelayHost()
   }
-  roomLink=location.href.split(/[?#]/)[0]+'?v=3'+fragment(room,pub);
+  roomLink=location.href.split(/[?#]/)[0]+'?v=4'+fragment(room,pub);
   const qr=qrcode(0,'M');qr.addData(roomLink);qr.make();qrMarkup=qr.createSvgTag(5,20);
   update()
  });
@@ -186,8 +190,8 @@ function offer(c,error=''){
 }
 function view(id){
  const q=questions[idx],p=players[id],reveal=phase==='reveal',asking=phase==='ask';
- const list=live().map(({name,color,look,id,online,score,pick,delta,behind})=>({name,color,look,id,online,score,behind,answered:pick>=0,delta:reveal?delta:0}));
- return {t:'view',rev:seq,phase,idx,total:questions.length,list,id,round:Math.floor(idx/4),secs:closing?3:waitAll?0:seconds,closing,num:p?.voteNo||0,slide,waitAll,ready,
+ const list=live().map(({name,color,look,id,online,score,totalSips,pick,delta,behind})=>({name,color,look,id,online,score,totalSips,behind,answered:pick>=0,delta:reveal?delta:0}));
+ return {t:'view',rev:seq,phase,idx,total:questions.length,list,id,round:Math.floor(idx/4),secs:closing?3:waitAll?0:seconds,closing,num:p?.voteNo||0,slide,waitAll,ready,sips,sipStart,
  left:asking&&ends?Math.max(0,ends-Date.now()):0,
  pick:p?.pick??-1,locked:!ready||!asking||!!ends&&Date.now()>=ends,
  question:asking||reveal?{q:q.q,a:q.a}:null,
@@ -201,13 +205,14 @@ function update(){
 }
 function startGame(){
  if(role==='host'&&(!players.some(p=>p.online)||live().some(p=>!p.online)))return;
- for(const p of players){p.pick=-1;p.score=0;p.delta=0;}
- idx=0;phase='intro';seq++;ends=0;tone([330,494,660,880]);update()
+ for(const p of players){p.pick=-1;p.score=0;p.totalSips=0;p.delta=0;}
+ sipStart=0;idx=0;phase='intro';seq++;ends=0;tone([330,494,660,880]);update()
 }
 function next(force=false){
  if(!isHost()||!ready)return;
  if(phase==='ask'&&!force&&waitAll&&live().some(p=>p.pick<0))return;
  if(phase==='reveal'&&slide<revealEnd())return;
+ if(onBoard(phase)&&slide<ceremony(live()).length)return;
  if(closing&&ends>Date.now())return;
  quiet();resetShow();clearTimeout(revealTask);closing=false;
  if(phase==='lobby')return startGame();
@@ -223,10 +228,10 @@ function next(force=false){
  tone([325,409]);update();return
  }
  if(phase==='reveal'){
- phase=idx===questions.length-1?'final':'board';seq++;tone([330,440,554,660,880]);update();return
+ phase=idx===questions.length-1?'final':'board';seq++;tone([196,147,98]);update();return
  }
  if(phase==='board'){idx++;seq++;phase='intro';update();return}
- if(phase==='final'){if(role==='demo')return home();phase='lobby';idx=0;seq++;players.forEach(p=>{p.score=0;p.pick=-1});update()}
+ if(phase==='final'){if(role==='demo')return home();phase='lobby';idx=0;sipStart=0;seq++;players.forEach(p=>{p.score=0;p.totalSips=0;p.pick=-1});update()}
 }
 function answer(p,i,num){
  if(phase!=='ask'||!ready||!Number.isInteger(i)||i<0||i>3||ends&&Date.now()>=ends)return;
@@ -270,6 +275,7 @@ function dial(){
  if(peer!==p||!d||c!==link)return;
  heartbeat=Date.now();
  if(d.t==='pong')return;
+ if(d.t==='hostPause'||d.t==='rejoin'){lost(true);return}
  clearTimeout(handshakeTimer);
  if(d.t==='identity'){
   if(gameId&&gameId!==d.gameId){token='';pending=null;clearLocal('seat.'+room)}
@@ -279,7 +285,7 @@ function dial(){
  joining=false;retry=0;clearTimeout(connectTimer);
  if(d.t==='assigned'){me=d.id;token=d.token;clientSave();if(!last)tone([440,660]);return}
  if(d.t==='released'){token='';pending=null;clearLocal('seat.'+room);me=-1;return}
- if(d.t==='taken'){manual('Je monster zit al op een ander tabblad.');return}
+ if(d.t==='taken'){manual('Je poppetje zit al op een ander tabblad.');return}
  if(d.t==='roster'){
  if(d.protocol==null){manual('Deze kamer draait nog op de oude versie. Start een nieuwe kamer op de bijgewerkte site.');return}
  last=d;me=-1;choose(d);return
@@ -303,7 +309,7 @@ function dial(){
  c.on('close',()=>{if(peer===p)lost()});c.on('error',()=>{if(peer===p)lost()})
  })
 }
-function lost(){
+function lost(resumeRelay=false){
  if(role!=='player')return;
  clearTimeout(connectTimer);clearTimeout(reTimer);joining=false;
  const p=peer;peer=null;link=null;p?.destroy();
@@ -312,7 +318,7 @@ function lost(){
   const note=$('#connecting');if(note)note.textContent='Overschakelen naar de 5G-route…';
   reTimer=setTimeout(dial,60);return
  }
- tryRelay=false;
+ tryRelay=resumeRelay&&!!invitation;
  if(token||last||gameId||retry<1){
  retry++;
  if(retry===1||!$('#rejoining'))page(`<div class="stack" id="rejoining">${tag('Kamer '+room)}${actor(last?.list?.find(p=>p.id===me)||roster[0])}<h2 class="light">Even geduld…</h2><p class="light">We zoeken de host. Je doet vanzelf weer mee zodra de kamer terug is.</p>${btn('retry','Nu verbinden','small')}</div>`);
@@ -323,8 +329,8 @@ function lost(){
 function choose(v){
  if(v.started){page(`<div class="box stack"><h2>Al begonnen</h2><p>De kamer gaat na dit potje weer open.</p>${btn('home','Terug')}</div>`);return}
  page(`${tag('Kamer <b>'+room+'</b>'+(link?.isRelay?' · via 5G-route':''))}<h2 class="light">Wie ben jij?</h2>
- <p class="light">Tik op je eigen monster.</p><div class="roster">${v.slots.map((p)=>`<button class="cast" data-a="claim" data-id="${p.id}" ${p.busy?'disabled':''}>${badge(p)}<span class="type chosen">${esc(p.name)}</span>${p.busy?'<small>Bezet</small>':''}</button>`).join('')}</div>
- ${v.slots.every(p=>p.busy)?'<p class="light">Alle monsters zijn bezet. Vraag de host om er een toe te voegen.</p>':''}`);
+ <p class="light">Tik op je eigen poppetje.</p><div class="roster ${v.slots.length===9?'nine':''}">${v.slots.map((p)=>`<button class="cast" style="--card:${paperFor(p)}" data-a="claim" data-id="${p.id}" ${p.busy?'disabled':''}>${badge(p)}<span class="type chosen">${esc(p.name)}</span>${p.busy?'<small>Bezet</small>':''}</button>`).join('')}</div>
+ ${v.slots.every(p=>p.busy)?'<p class="light">Alle poppetjes zijn bezet. Vraag de host om er een toe te voegen.</p>':''}`);
  if(v.error)message(v.error)
 }
 function lineup(list,free=false){
@@ -336,26 +342,16 @@ function lobby(v){
  <h3>Scan en speel mee</h3><div class="qr" role="img" aria-label="QR-code voor kamer ${room}">${qrMarkup}</div>
  <p>Of vul de kamercode in op</p><div class="url">${esc(location.host+location.pathname)}</div>
  <div class="codeBig">${room.slice(0,3)} ${room.slice(3)}</div>
- ${btn('copy',icon('copy')+' Kopieer speellink','small')}<span id="routeState" class="note">${esc(relayState||'Extra verbinding starten…')}</span></div>
+ ${btn('copy',icon('copy')+' Kopieer speellink','small')}
+ <span id="routeState" class="note">${esc(relayState||'Extra verbinding starten…')}</span>
+ ${relayHost?`<a class="testNet" target="_blank" rel="noopener noreferrer" href="${esc(roomLink.replace('#','&net=relay#'))}">Test de 5G-route</a>`:''}</div>
  <div class="stack">${tag(ready?'In de lobby':'Verbinding herstellen…')}
  <h2 class="light">${n?n+' speler'+(n===1?'':'s')+' klaar':'Wie doet er mee?'}</h2>
- ${v.list.length?lineup(v.list,true):`${actor(roster[0])}<p class="light">Scan de code en kies je eigen monster.</p>`}
+ ${v.list.length?lineup(v.list,true):`${actor(roster[0])}<p class="light">Scan de code en kies je eigen poppetje.</p>`}
  <div class="actions">${btn('roster',icon('edit')+' Spelers','small')}${btn('questions',questions.length+' vragen','small')}${btn('settings','Spelopties','small')}</div>
  <div class="actions">${btn('next',icon('play')+' Start de quiz','primary',n===v.list.length&&n&&ready?'':'disabled')}${!v.list.length?btn('test','Test solo','small'):''}</div></div></div>`
 }
 
-function rank(v){
- const order=[...v.list].sort((a,b)=>b.score-a.score);let pos=0;
- const top=order.filter(p=>p.score===order[0].score);
- const finale=v.phase==='final';
- return `${tag(finale?'Eindstand':'Na ronde '+(v.round+1))}
- <h2 class="light">${finale?top.length>1?'Gedeelde winst!':esc(order[0].name)+' wint!':'Tussenstand'}</h2>
- <div class="ranking">${order.map((p,i)=>{
- if(!i||p.score!==order[i-1].score)pos=i+1;
- return `<div class="box score"><span class="type">${pos}.</span>${badge(p)}<span>${esc(p.name)}${v.id===p.id?' (jij)':''}</span><strong>${p.score} pt</strong></div>`
- }).join('')}</div>
- ${isHost()?btn('next',finale?(role==='demo'?'Terug naar start':'Terug naar lobby'):'Volgende ronde '+icon('next'),'primary'):''}`
-}
 function quiz(v,mine){
  if(v.result)return revealScreen(v,mine);
  const canPick=mine&&!v.locked,count=v.list.filter(p=>p.answered).length;
@@ -383,11 +379,12 @@ function render(v){
  const demo=role==='demo'?tag('Testspel · Jij bent <b>'+esc(mine.name)+'</b>'):'';
  let out;
  if(v.phase==='lobby'){
- out=isHost()?lobby(v):mine?`${tag('Kamer '+room)}${actor(mine)}<h2 class="light">Hoi ${esc(mine.name)}!</h2><p class="light">Je zit erin. Wacht tot de host begint.</p>${lineup(v.list)}${btn('release','Ander monster kiezen','small')}`:''
+ out=isHost()?lobby(v):mine?`${tag('Kamer '+room)}${actor(mine)}<h2 class="light">Hoi ${esc(mine.name)}!</h2><p class="light">Je zit erin. Wacht tot de host begint.</p>${lineup(v.list)}${btn('release','Ander poppetje kiezen','small')}`:''
  }else if(v.phase==='intro')out=intro(v);
  else if(v.phase==='board'||v.phase==='final')out=rank(v);
  else out=quiz(v,mine);
  page(demo+(!v.ready?'<p class="tag">Verbinding herstellen…</p>':'')+out,v.phase==='lobby'?0:(v.round+1)%3);tick();
+ if(onBoard(v.phase))runCounters();
  if(!v.ready)stage.querySelectorAll('button').forEach(b=>b.disabled=true)
 }
 function tick(){
@@ -413,8 +410,8 @@ function settings(){
  <div class="actions"><button class="btn primary">Opslaan</button></div></form>`)
 }
 function rosterEditor(){
- modal('Wie spelen mee?',`<p>Tik op een monster om het aan te passen. Kies bij een partner achter welke OG de aanhangwagen rijdt.</p>
- <form id="people">${slotDraft.map((p,i)=>`<div class="editrow"><button type="button" aria-label="Monster ${i+1} aanpassen" data-a="look" data-id="${i}">${badge(p)}</button><input aria-label="Naam ${i+1}" required maxlength="16" name="person" value="${esc(p.name)}">
+ modal('Wie spelen mee?',`<p>Tik op een poppetje om het aan te passen. Kies bij een partner achter welke OG de aanhangwagen rijdt.</p>
+ <form id="people">${slotDraft.map((p,i)=>`<div class="editrow"><button type="button" aria-label="Poppetje ${i+1} aanpassen" data-a="look" data-id="${i}">${badge(p)}</button><input aria-label="Naam ${i+1}" required maxlength="16" name="person" value="${esc(p.name)}">
  <select aria-label="Aanhang van, speler ${i+1}" name="behind"><option value="">OG</option>${slotDraft.map((other,j)=>i===j?'':`<option value="${j}" ${p.behind===j?'selected':''}>Aanhang van ${esc(other.name)||('speler '+(j+1))}</option>`).join('')}</select>${!players[i]?.token&&i>=lastOccupied()+1&&slotDraft.length>1?sq('removePerson','cross','Verwijder speler').replace('data-a=',`data-id="${i}" data-a=`):''}</div>`).join('')}
  <p id="error" class="warn" role="alert"></p><div class="actions">${slotDraft.length<24?btn('addPerson',icon('plus')+' Speler','small'):''}<button class="btn primary">Opslaan</button></div></form>`)
 }
@@ -431,18 +428,21 @@ document.addEventListener('change',e=>{
 });
 function styleEditor(){
  const p=slotDraft[slotEdit];
- modal('Maak je monster',`<div class="stack"><h3>${esc(p.name)}</h3>${actor(p)}<div class="row">${btn('color','Andere vorm','small')}${btn('lookNext','Ander gezicht','small')}</div>${btn('rosterBack','Klaar','primary')}</div>`)
+ modal('Kies een poppetje',`<div class="stack"><h3>${esc(p.name)}</h3>
+ <div class="faceChoices">${castNames.map((name,i)=>`<button type="button" aria-label="${name}" title="${name}" style="--card:${castColors[i]}" aria-pressed="${p.look===100+i}" data-a="face" data-id="${i}">${badge({look:100+i})}</button>`).join('')}</div>
+ ${portraitOf(p)?btn('lookNext','Eigen monster maken','small'):`${actor(p)}<div class="row">${btn('color','Andere vorm','small')}${btn('lookNext','Ander gezicht','small')}</div>`}
+ ${btn('rosterBack','Klaar','primary')}</div>`)
 }
 function saveRoster(){
  readDraft();
- if(slotDraft.some(p=>!p.name)||new Set(slotDraft.map(p=>p.name.toLowerCase())).size!==slotDraft.length){$('#error').textContent='Geef elk monster een eigen naam.';return}
+ if(slotDraft.some(p=>!p.name)||new Set(slotDraft.map(p=>p.name.toLowerCase())).size!==slotDraft.length){$('#error').textContent='Geef elk poppetje een eigen naam.';return}
  if(players.some((p,i)=>p.token&&slotDraft[i]?.original!==i)){$('#error').textContent='Er heeft net iemand gekozen. Open Spelers opnieuw.';return}
  const tails=slotDraft.filter(p=>p.behind!=null);
  if(tails.some(p=>!slotDraft[p.behind]||slotDraft[p.behind].behind!=null)||new Set(tails.map(p=>p.behind)).size!==tails.length){
   $('#error').textContent='Kies per partner één andere OG. Er past één aanhangwagen achter elke OG.';return
  }
  roster=slotDraft.map(({name,color,look,behind})=>({name,color,look,behind}));
- players=roster.map((p,id)=>({...{token:'',online:false,score:0,pick:-1,delta:0,conn:null},...players[id],...p,id}));
+ players=roster.map((p,id)=>({...{token:'',online:false,score:0,totalSips:0,pick:-1,delta:0,conn:null},...players[id],...p,id}));
  seq++;dlg.close();update()
 }
 function questionsEditor(){
@@ -521,9 +521,10 @@ document.addEventListener('click',async e=>{
  case 'forceAsk':confirmAction('Nu al onthullen?','Wie nog niet heeft geantwoord, krijgt geen punten voor deze vraag.','forceReveal','Toch onthullen');break;
  case 'forceReveal':dlg.close();if(phase==='ask')next(true);break;
  case 'slide':advanceSlide();break;
+ case 'skipBoard':if(onBoard(phase))advanceSlide(true);break;
  case 'finishReveal':advanceSlide(true);break;
  case 'hold':stopShow();showPaused=!showPaused;update();break;
- case 'test':if(!live().length)confirmAction('Testquiz starten?','Je speelt tegen drie testspelers. Na de test open je een nieuwe kamer met een andere code.','demo','Test starten');break;
+ case 'test':if(!live().length)confirmAction('Testquiz starten?','Je speelt tegen de andere poppetjes. Na de test open je een nieuwe kamer met een andere code.','demo','Test starten');break;
  case 'demo':host(true);break;
  case 'copy':try{await navigator.clipboard.writeText(roomLink);message('Speellink gekopieerd.')}catch{modal('Speellink',`<input readonly value="${esc(roomLink)}">`);dlg.querySelector('input').select()}break;
  case 'claim':if(link?.open){el.disabled=true;send(link,{t:'claim',id:i,rev:last.rev})}else lost();break;
@@ -532,7 +533,8 @@ document.addEventListener('click',async e=>{
  case 'settings':settings();break;
  case 'roster':slotDraft=roster.map((p,original)=>({...p,original}));rosterEditor();break;
  case 'look':readDraft();slotEdit=i;styleEditor();break;
- case 'lookNext':slotDraft[slotEdit].look=(slotDraft[slotEdit].look+1)%8;styleEditor();break;
+ case 'face':if(castNames[i])slotDraft[slotEdit].look=100+i;styleEditor();break;
+ case 'lookNext':slotDraft[slotEdit].look=portraitOf(slotDraft[slotEdit])?0:(slotDraft[slotEdit].look+1)%8;styleEditor();break;
  case 'color':slotDraft[slotEdit].color=(slotDraft[slotEdit].color+1)%8;styleEditor();break;
  case 'rosterBack':rosterEditor();break;
  case 'addPerson':readDraft();slotDraft.push({name:'',color:slotDraft.length%8,look:(slotDraft.length+1)%8});rosterEditor();dlg.querySelectorAll('input[name=person]')[slotDraft.length-1].focus();break;
@@ -569,7 +571,7 @@ setInterval(()=>{
   }
  }
  if(role==='player'&&link?.open&&!joining){
-  if(now-heartbeat>20000&&!document.hidden)lost();
+  if(now-heartbeat>10000&&!document.hidden)lost();
   else send(link,{t:'ping'})
  }
 },3000);

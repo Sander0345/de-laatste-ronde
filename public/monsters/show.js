@@ -1,5 +1,5 @@
 'use strict';
-let sipCount=3,slideSeconds=3,slide=0,showTask,showDue=0,remainingMs=null,showPaused=false;
+let sipStart=0,sipCount=3,slideSeconds=3,slide=0,showTask,showDue=0,remainingMs=null,showPaused=false;
 function stopShow(){
  if(showDue)remainingMs=Math.max(0,showDue-Date.now());
  clearTimeout(showTask);showDue=0
@@ -15,6 +15,7 @@ function pairings(list){
 function firstAct(){return idx===0&&pairings(live()).some(x=>x.mate)}
 function revealEnd(){return live().some(p=>p.pick===-1)?5:4}
 function stepDuration(){
+ if(onBoard(phase))return ceremony(live())[slide]?.ms||0;
  if(phase==='intro'&&firstAct())return [2800,2300,3000][slide]||0;
  if(phase==='reveal'&&slide<revealEnd())return slideSeconds*1000;
  return 0
@@ -26,6 +27,12 @@ function scheduleShow(){
 }
 function advanceSlide(finish=false){
  if(!isHost()||!ready)return;
+ if(onBoard(phase)){
+  const acts=ceremony(live());
+  if(slide>=acts.length)return;
+  stopShow();remainingMs=null;slide=finish?acts.length:slide+1;
+  ceremonyCue(acts[slide]);update();return
+ }
  if(phase==='intro'&&firstAct()&&slide<3){
   stopShow();remainingMs=null;slide++;
   if(slide===1&&sound)say('O jee... We zijn de aanhang vergeten!',true);
@@ -35,7 +42,9 @@ function advanceSlide(finish=false){
  if(phase!=='reveal'||slide>=revealEnd())return;
  stopShow();remainingMs=null;slide=finish?revealEnd():slide+1;
  if(slide===revealEnd()){
-  for(const p of live()){p.delta=p.pick===questions[idx].k?100:0;p.score+=p.delta}
+  for(const p of live()){p.delta=p.pick===questions[idx].k?100:0;p.score+=p.delta;
+   p.totalSips=(p.totalSips||0)+(!p.delta&&sips?(questions[idx].s??sipCount):0)
+  }
   tone([392,523,659,784])
  }else tone([340+slide*65,435+slide*65]);
  update()
@@ -70,7 +79,7 @@ function revealData(){
  return {groups,done,k:done?q.k:null,j:done?q.j:'',s:done&&sips?(q.s??sipCount):0,paused:showPaused,seconds:slideSeconds}
 }
 function nameFlag(p,i){
- return `<span class="flag" style="--swatch:${skins[p.color%8][0]};--n:${Math.min(i,8)}">${badge(p)}<span>${esc(p.name)}</span></span>`
+ return `<span class="flag" style="--swatch:${paperFor(p)};--n:${Math.min(i,8)}">${badge(p)}<span>${esc(p.name)}</span></span>`
 }
 function revealScreen(v,mine){
  const r=v.result,done=r.done,endRound=(v.idx+1)%4===0||v.idx===v.total-1;
@@ -101,3 +110,102 @@ function revealScreen(v,mine){
  ${isHost()&&done&&r.j?`<p class="light recapNote">${esc(r.j)}</p>`:''}
  ${isHost()?`<div class="actions">${controls}</div>`:''}</section>`
 }
+
+const onBoard=part=>part==='board'||part==='final';
+function scores(list){
+ const sorted=[...list].sort((a,b)=>b.score-a.score);
+ const places=[];
+ sorted.forEach((p,i)=>{
+  if(!i||p.score!==sorted[i-1].score)places.push({pos:i+1,score:p.score,people:[]});
+  places[places.length-1].people.push(p)
+ });
+ return places
+}
+// Each distinct score is one entrance. Equal scores always share a place.
+function ceremony(list){
+ const [first,...rest]=scores(list);
+ if(!first)return [];
+ const order=[{scene:'start',ms:1450}];
+ for(const group of rest.reverse()){
+  order.push({scene:'place',...group,ms:group.pos<=3?2000:Math.min(1900,1200+group.people.length*145)})
+ }
+ order.push({scene:'drum',ms:2450},{scene:'win',...first,ms:3900});
+ return order
+}
+function ceremonyCue(act){
+ if(!act||!sound)return;
+ if(act.scene==='drum')tone(Array.from({length:25},(_,i)=>i%4?105+i*3:79+i*2));
+ else if(act.scene==='win')tone([392,523,659,784,658,784,1047,784,1047,1319]);
+ else tone([260+slide*18,390+slide*23])
+}
+function runCounters(){
+ if(!window.requestAnimationFrame||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+ const counters=[...stage.querySelectorAll('[data-count]')];
+ if(!counters.length)return;
+ const start=performance.now();
+ function frame(t){
+  if(!counters[0].isConnected)return;
+  const progress=Math.min(1,Math.max(0,(t-start)/840));
+  for(const el of counters)el.textContent=Math.floor(Number(el.dataset.count)*(1-(1-progress)**3));
+  if(progress<1)requestAnimationFrame(frame)
+ }
+ frame(start)
+}
+function counter(n){return `<span data-count="${n}">${n}</span>`}
+function namesOf(group){return group.map(p=>esc(p.name)).join(' &amp; ')}
+function cup(){
+ return `<svg aria-hidden="true" class="cup" viewBox="0 0 116 104" stroke="#13121b" stroke-width="5" stroke-linejoin="round" fill="#ffda44">
+ <path d="M25 14L4 12Q3 45 34 48L32 39Q13 35 14 22H30ZM90 15L111 12Q111 42 81 49L84 39Q101 34 101 22L83 23Z"/>
+ <path d="M21 7L94 4Q91 57 64 64L66 78L79 83V92H36V83L50 78L52 64Q23 56 21 7Z"/>
+ <path fill="#f3a322" stroke="none" d="M87 13Q85 56 60 59L59 78H52L57 59Q76 51 77 13Z"/>
+ <path d="M30 84H84L87 99H27Z" fill="#b16a3b"/>
+ <path fill="#fff9df" stroke-width="3.3" d="M56 14L61 25L75 26L65 35L67 48L56 42L45 48L47 35L37 27L50 25Z"/></svg>`
+}
+function shower(){
+ return `<div class="paperRain" aria-hidden="true">${Array.from({length:54},(_,i)=>`<i style="left:${i*37%100}%;--delay:${(i%13)*.11}s;--drift:${(i%9-4)*2}vw;--fall:${1.8+i%6*.26}s;background:${castColors[i%9]}"></i>`).join('')}</div>`
+}
+function rank(v){
+ const final=v.phase==='final',act=ceremony(v.list)[v.slide];
+ if(!act)return totals(v);
+ const won=act.scene==='win',crowd=act.people?.length||0;
+ const label=final?'De finale':'Tussenstand · Ronde '+(v.round+1);
+ let content;
+ if(act.scene==='start'||act.scene==='drum'){
+  const text=act.scene==='start'?(final?'Wie wint de quiz?':'Wie staat er voor?'):(final?'En de winst gaat naar…':'En op één…');
+  content=`<div class="suspense">${cup()}<h2 class="light">${text}</h2><div class="rattle" aria-hidden="true"><i></i><i></i><i></i></div></div>`
+ }else{
+  const title=won?(final?(crowd>1?'Gedeelde winst!':'De winnaar!'):(crowd>1?'Samen aan kop!':'Op kop!')):(crowd>1?'Gedeelde plek ':'Op plek ')+act.pos;
+  content=`${won?shower():''}<h2 class="light placeTitle">${title}</h2>
+  <div class="winners" style="--faces:${Math.max(1,Math.min(crowd,8))};--max:${crowd>12?11:crowd>6?16:31}svh">
+  ${act.people.map((p,i)=>`<div class="medalist" style="--delay:${Math.min(i*.07,.3)}s;--paper:${paperFor(p)}">
+   <div class="halo">${badge(p)}</div><span class="type awardName">${esc(p.name)}</span></div>`).join('')}</div>
+  <div class="points type">${counter(act.score)} punten</div>`
+ }
+ return `<section class="ceremony ${won?'golden':''}" aria-live="polite">
+ <div class="beams" aria-hidden="true"></div>${tag(label)}
+ <div class="act">${content}</div>
+ ${isHost()?btn('skipBoard','Toon hele stand '+icon('next'),'small'):''}</section>`
+}
+function totals(v){
+ const places=scores(v.list),first=places[0];
+ if(!first)return '';
+ const final=v.phase==='final',tied=first.people.length>1;
+ const high=Math.max(...v.list.map(p=>p.totalSips||0));
+ const most=v.list.filter(p=>p.totalSips===high);
+ const title=final?tied?'Gedeelde winst!':namesOf(first.people)+' wint!':'Tussenstand';
+ const sipInfo=!high?'Geen slokken uitgedeeld':`Meeste slokken · <b>${namesOf(most)}</b> · ${high}${most.length>1?' per persoon':''}`;
+ const dense=v.list.length>5;
+ return `<section class="totals ${dense?'dense':''}">
+ <div class="headline">${cup()}<div>${tag(final?'Eindstand':'Na ronde '+(v.round+1))}<h2 class="light">${title}</h2></div></div>
+ <div class="results" style="--rows:${dense?Math.ceil(v.list.length/2):v.list.length}">
+ ${places.flatMap(group=>group.people.map(p=>`<div class="resultRow ${group.pos===1?'leader':''}" style="--delay:${Math.min(.62,group.pos*.065)}s;--paper:${paperFor(p)}">
+  <span class="position type">${group.pos}</span>${badge(p)}
+  <span class="playerName">${esc(p.name)}${p.id===v.id?' (jij)':''}</span>
+  <span class="pScore type">${counter(p.score)} pt</span>
+  ${v.sips?`<span class="pSips">${counter(p.totalSips||0)} ${p.totalSips===1?'slok':'slokken'}</span>`:''}</div>`)).join('')}
+ </div>
+ ${v.sips?`<div class="sipInfo">${sipInfo}${v.sipStart?' · geteld vanaf vraag '+(v.sipStart+1):''}</div>`:''}
+ ${isHost()?btn('next',final?(role==='demo'?'Terug naar start':'Terug naar lobby'):'Volgende ronde '+icon('next'),'primary'):''}
+ </section>`
+}
+

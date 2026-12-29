@@ -54,7 +54,16 @@ function monster(n,style=n){
  ];
  return `<svg aria-hidden="true" viewBox="0 -6 200 210" class="monster m${v}" stroke="${ink}" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round"><polygon points="${p}" fill="${c}" stroke-width="7"/><path d="M${n%8===7?'32 138':'32 139'}Q94 188 164 141L146 167L104 181L55 170Z" stroke="none" fill="${d}"/><path d="M43 69L34 83M32 91L30 96" stroke="#fff" opacity=".55" fill="none" stroke-width="5"/><g stroke="none" fill="${d}"><circle cx="43" cy="115" r="5"/><circle cx="34" cy="123" r="3"/><circle cx="152" cy="137" r="4"/></g>${eyes[v]}${mouths[v]}${hats[v]}</svg>`;
 }
-function badge(p){return monster(p.color,p.look)}
+// Portrait numbers are stable, including in paused rooms. 0–7 are the original monsters.
+const castNames=['Sander','Anna','Kyra','Jette','Swen','Manu','Iris','Sam','Sem'];
+const castColors=['#7cc582','#e89dc7','#7dcbe5','#f5d462','#f39b69','#96b1f1','#caa6ee','#ee8a8b','#71d2b6'];
+function portraitOf(p){return Number.isInteger(p.look)?castNames[p.look-100]:null}
+function paperFor(p){return portraitOf(p)?castColors[p.look-100]:skins[p.color%8][0]}
+function badge(p){
+ const who=portraitOf(p);
+ if(!who)return monster(p.color,p.look);
+ return `<img alt="" draggable="false" class="monster portrait" src="portretten/${who}.webp" width="540" height="540">`
+}
 function titleArt(){
  return `<h1 class="logo" aria-label="De Laatste Ronde, Oud en Nieuw 2026"><svg viewBox="0 0 640 350" aria-hidden="true">
  <g stroke="${ink}" stroke-width="7" stroke-linejoin="round" fill="${gold}">
@@ -84,6 +93,6 @@ function decorate(){
  shards+=`<svg viewBox="0 0 40 40" style="left:${x}%;top:${y}%;width:${i%4?10+random()*11:20+random()*17}px;transform:rotate(${random()*120}deg)" fill="${col}" stroke="${ink}" stroke-width="${i%4?0:3}"><path d="${i%4?i%2?'M14 3L29 3L24 36L12 38Z':'M6 30L18 5L31 31Z':'M20 0L25 14L39 20L25 25L20 40L15 25L1 20L15 14Z'}"/></svg>`
  }
  document.querySelector('#sprinkles').innerHTML=shards;
- document.querySelector('#spectators').innerHTML=[0,1,2,3].map((n)=>`<div class="peek p${n}"><div>${monster(n)}</div></div>`).join('');
+ document.querySelector('#spectators').innerHTML=[0,2,4,8].map((face,n)=>`<div class="peek p${n}"><div>${badge({look:100+face})}</div></div>`).join('');
 }
 

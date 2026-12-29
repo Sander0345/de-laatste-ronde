@@ -309,3 +309,94 @@ body:has(.gang){overflow-x:hidden}
  .answer:after{font-size:16px}
 }
 
+
+/* De negen getekende gezichten */
+.monster.portrait{aspect-ratio:1/1;object-fit:contain;object-position:center bottom}
+.cast:not(:disabled){background:var(--card)}
+.cast .chosen{color:var(--ink);background:white;padding:2px 9px;border:3px solid var(--ink);transform:rotate(-3deg);max-width:100%}
+.cast:nth-child(odd) .chosen{transform:rotate(3deg)}
+.cast:not(:disabled):hover{background:var(--card);outline:4px solid var(--yellow)}
+.roster.nine{width:min(100%,690px);grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.8vh,19px)}
+.nine .cast{min-height:0;flex-direction:column;padding:7px 3px;gap:4px}
+.nine .cast .monster{width:min(90%,14svh,148px)}
+.nine .cast .chosen{font-size:clamp(18px,2.4svh,29px)}
+#stage:has(.nine){gap:clamp(10px,2vh,20px);padding-bottom:18px}
+.faceChoices{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(100%,360px)}
+.faceChoices button{border:3px solid;border-radius:4px;padding:5px;background:var(--card)}
+.faceChoices button[aria-pressed=true]{outline:5px solid #006774;transform:rotate(-5deg)}
+.faceChoices .monster{width:min(10svh,100%);margin:auto}
+.testNet{font-size:17px;color:#234550;text-underline-offset:3px}
+.member .portrait+.tag{margin-top:0}
+.rider:has(.portrait){margin-bottom:-11%}
+@media(min-width:800px){#stage:has(.nine){padding-top:4svh}}
+@media(max-width:600px){
+ .nine .cast .chosen{font-size:clamp(16px,5vw,24px);padding:3px 7px;border-width:2px}
+ .nine .cast .portrait{width:min(95%,13svh)}
+ .nine .cast small{font-size:15px;padding:4px 8px;top:24%}
+}
+/* Prijsuitreiking */
+#stage:has(.ceremony,#podium,.totals){padding:74px 4vw 28px;gap:12px}
+body:has(.ceremony){--bg1:#623786;--bg2:#241b48;--bg3:#100f23}
+body:has(.ceremony.golden){--bg1:#f6ab33;--bg2:#bb493d;--bg3:#451840}
+.ceremony,.totals,.act,.suspense{display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%}
+.ceremony,.totals{gap:clamp(15px,2.5svh,30px)}
+.act{min-height:clamp(330px,61svh,840px);gap:clamp(12px,3.8svh,55px);position:relative}
+.beams,.paperRain{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+.beams{z-index:-1;background:radial-gradient(ellipse 32% 5% at 50% 77%,#fffbb528,transparent)}
+.beams:before,.beams:after{content:'';position:absolute;top:-7vh;left:2%;width:45vw;height:133vh;transform-origin:50% 0;clip-path:polygon(47% 0,53% 0,95% 100%,5% 100%);background:linear-gradient(#fff8d66b,#fff3bf09 90%);animation:sweep 2.4s ease-in-out infinite alternate}
+.beams:after{left:auto;right:2%;animation-name:reverseSweep;animation-delay:-.25s}
+@keyframes sweep{from{transform:rotate(10deg)}to{transform:rotate(-34deg)}}
+@keyframes reverseSweep{from{transform:rotate(-10deg)}to{transform:rotate(34deg)}}
+.cup{width:min(22svh,32vw);filter:drop-shadow(3px 5px 0 #120a24a6)}
+.suspense{gap:5vh;animation:zoomCue 2.5s cubic-bezier(.15,.55,.49,1) both}
+.suspense h2,.act h2{font-size:clamp(41px,min(9.4vw,11vh),146px);text-shadow:3px 5px 0 var(--ink)}
+.suspense h2{max-width:83vw}
+@keyframes zoomCue{0%{scale:.68;opacity:0}20%{opacity:1}100%{scale:1.04}}
+.rattle{display:flex;gap:13px}.rattle i{width:18px;height:18px;transform:rotate(-8deg);background:var(--yellow);border:3px solid;animation:jumpDot .5s alternate infinite}
+.rattle i+i{animation-delay:.15s}.rattle i:last-child{animation-delay:.3s}
+@keyframes jumpDot{to{translate:0 -16px;rotate:60deg}}
+.placeTitle{animation:stampOn .4s both}
+.winners{display:flex;gap:2.5vw;flex-wrap:wrap;justify-content:center;align-items:flex-end;max-width:100%;row-gap:2vh}
+.medalist{width:clamp(88px,calc(85vw / var(--faces) - 2vw),min(var(--max),340px));display:flex;flex-direction:column;align-items:center;animation:riseUp .55s cubic-bezier(.2,.8,.36,1.18) var(--delay) both}
+@keyframes riseUp{0%{transform:translateY(12vh) rotate(-17deg) scale(.5);opacity:0}65%{opacity:1}100%{transform:translateY(0)}}
+.halo{display:grid;place-items:center;aspect-ratio:1;width:100%;position:relative}
+.halo:before{content:'';position:absolute;inset:1% -4% -4%;background:var(--paper);clip-path:polygon(1% 43%,14% 42%,4% 19%,27% 28%,31% 5%,48% 20%,63% 0,69% 24%,97% 12%,85% 43%,100% 52%,85% 66%,94% 93%,64% 85%,58% 100%,35% 84%,14% 95%,18% 70%,0 71%,10% 55%);transform:rotate(7deg) scale(1.05)}
+.halo .monster{width:90%;position:relative;animation:bob 2s infinite ease-in-out}
+.awardName{background:white;border:4px solid;box-shadow:3px 5px 0 var(--ink);margin-top:-4%;padding:4px .45em;font-size:clamp(20px,min(4vw,5.7svh),76px);transform:rotate(-3deg);max-width:115%}
+.medalist:nth-child(even) .awardName{transform:rotate(3deg)}
+.points{font-size:clamp(30px,min(7.5vw,7.5svh),95px);color:var(--yellow);background:var(--ink);padding:.14em .45em;transform:rotate(-2deg);animation:stampOn .31s .23s both}
+@keyframes stampOn{0%{scale:1.7;opacity:0}74%{scale:.93;opacity:1}100%{scale:1}}
+.paperRain i{position:absolute;top:-5%;width:12px;height:23px;border:2px solid;animation:sprinkle var(--fall) ease-in var(--delay) 2 both}
+@keyframes sprinkle{from{transform:rotate(0)}to{transform:translate(var(--drift),112vh) rotateZ(650deg) rotateY(510deg)}}
+.headline{display:flex;align-items:center;justify-content:center;gap:19px}
+.headline .cup{width:min(12svh,15vw);transform:rotate(-10deg)}
+.headline h2{margin-top:9px;font-size:clamp(39px,min(6vw,7.2svh),85px)}
+.results{display:grid;gap:10px;width:min(100%,690px)}
+.dense .results{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(var(--rows),auto);grid-auto-flow:column;width:min(100%,1200px);column-gap:22px}
+.resultRow{display:flex;gap:clamp(5px,.9vw,16px);align-items:center;background:var(--cream);padding:5px 14px 5px 7px;box-shadow:3px 4px var(--ink);border:3px solid;border-radius:4px 8px 4px 6px;font-size:clamp(21px,2.1vw,32px);animation:rowIn .32s ease-out var(--delay) both}
+@keyframes rowIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.resultRow.leader{background:var(--yellow)}
+.resultRow .monster{width:clamp(38px,6.5vh,80px);flex:none}
+.position{display:grid;place-items:center;background:var(--ink);color:var(--cream);width:1.35em;height:1.35em;flex:none;transform:rotate(-4deg)}
+.playerName{text-align:left}
+.pScore{margin-left:auto;white-space:nowrap;letter-spacing:.025em}
+.pSips{font-size:.77em;min-width:4.7em;white-space:nowrap;transform:rotate(2deg);padding:4px 6px;background:var(--paper);border:2px solid}
+.sipInfo{color:var(--cream);font-size:clamp(20px,2vw,32px);background:var(--ink);padding:7px 16px;transform:rotate(-1deg)}
+.sipInfo b{color:var(--yellow);font-weight:400}
+@media(min-width:920px){#stage:has(.ceremony,.totals){padding:25px 5vw}}
+@media(max-width:800px){
+ .dense .results{grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row}
+ .resultRow{padding:3px 7px 3px 5px;gap:7px;font-size:clamp(18px,5vw,23px)}
+ .results{gap:7px}
+ .resultRow .monster{width:clamp(30px,10vw,46px)}
+ .totals{gap:16px}
+ .awardName{font-size:clamp(18px,min(7vw,calc(50vw / var(--faces))),36px)}
+ .winners:has(.medalist:nth-child(4)) .medalist{width:min(26vw,15svh)}
+ .winners:has(.medalist:nth-child(10)) .medalist{width:min(20vw,10svh)}
+ .winners:has(.medalist:nth-child(10)) .awardName{font-size:14px}
+ .medalist:only-child{width:min(65vw,32svh)}
+ .headline{gap:10px}
+ .headline h2{font-size:clamp(31px,9vw,54px)}
+}
+@media(prefers-reduced-motion:reduce){.beams:after,.beams:before{animation:none}.paperRain{display:none}}
+

@@ -33,12 +33,14 @@ class Wire {
   const clear=encodeText.encode(JSON.stringify({seq:++this.tx,data}));
   const payload=nacl.box(clear,nonce,this.remote,this.keys.secretKey);
   const id=this.asHost?this.other:hex(this.keys.publicKey);
+  if(!this.asHost&&(data.t==='ping'||data.t==='answer'))this.lastRequest=to64(nonce);
   this.endpoint.post(this.asHost?'down/'+id:'up',JSON.stringify([id,to64(nonce),to64(payload)]))
  }
  read(nonce,payload){
   const clear=nacl.box.open(from64(payload),from64(nonce),this.remote,this.keys.secretKey);
   if(!clear)return null;
   const obj=JSON.parse(decodeText.decode(clear));
+  if(!this.asHost&&obj.data?.t==='rejoin'&&this.lastRequest&&obj.data.echo===this.lastRequest)return obj.data;
   if(!Number.isSafeInteger(obj.seq)||obj.seq<=this.rx||!obj.data)return null;
   this.rx=obj.seq;return obj.data
  }
@@ -103,7 +105,11 @@ class RelayHost {
   let d;try{d=c.read(nonce,payload)}catch{return}
   if(!d)return;
   if(!known){
-   if(d.t!=='identify')return;
+   if(d.t!=='identify'){
+    // A resumed host still has the room key, but no live connection objects.
+    if(d.t==='ping'||d.t==='answer')c.send({t:'rejoin',echo:nonce});
+    return
+   }
    this.clients.set(id,c);connections.set(c,-1);
    c.on('close',()=>{this.clients.delete(id);if(!this.stopped)depart(c)})
   }
@@ -112,8 +118,9 @@ class RelayHost {
   inbox(c,d)
  }
  destroy(){
-  this.stopped=true;clearTimeout(this.timer);this.box?.destroy();
-  for(const c of this.clients.values()){connections.delete(c);c.close()}
+  this.stopped=true;clearTimeout(this.timer);
+  for(const c of this.clients.values()){try{c.send({t:'hostPause'})}catch{}connections.delete(c);c.close()}
+  this.box?.destroy()
  }
 }
 class RelayGuest {

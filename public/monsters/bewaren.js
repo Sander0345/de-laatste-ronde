@@ -44,10 +44,10 @@ function position(x){
 function remember(){
  if(role!=='host'||!owner||!room)return;
  const at=Date.now();
- const data={at,closing,roomSecret,room,gameId,phase,seq,idx,questions,templateName,seconds,waitAll,speak,sips,sound,voiceId,pace,
+ const data={at,sipStart,closing,roomSecret,room,gameId,phase,seq,idx,questions,templateName,seconds,waitAll,speak,sips,sound,voiceId,pace,
   slide,showPaused,slideSeconds,sipCount,remainingMs:showDue?Math.max(0,showDue-at):remainingMs,left:frozen??(ends?Math.max(0,ends-at):null),
-  players:players.map(({id,name,color,look,behind,score,pick,delta,token,voteNo})=>
-   ({id,name,color,look,behind,score,pick,delta,token,voteNo}))};
+  players:players.map(({id,name,color,look,behind,score,totalSips,pick,delta,token,voteNo})=>
+   ({id,name,color,look,behind,score,totalSips,pick,delta,token,voteNo}))};
  lastTick=at;
  if(!putLocal(keyFor(room),data)&&!saveError){saveError=true;message('Opslaan lukt niet blijvend. Laat dit tabblad open.')}
 }
@@ -61,6 +61,14 @@ function resume(code){
  speak=x.speak;sips=x.sips;sound=x.sound;voiceId=x.voiceId||'';pace=x.pace||1;
  players=x.players.map(p=>({...p,online:false,conn:null}));roster=players.map(({name,color,look,behind})=>({name,color,look,behind}));
  closing=!!x.closing;frozen=x.left;slide=x.slide||0;showPaused=!!x.showPaused;slideSeconds=x.slideSeconds??3;sipCount=x.sipCount??3;remainingMs=x.remainingMs??null;
+ sipStart=x.sipStart||0;
+ if(players.some(p=>p.token&&p.totalSips==null)){
+  // Rooms from the previous release stored points but no per-question history.
+  const counted=idx+Number(onBoard(phase)||phase==='reveal'&&slide===revealEnd());
+  const amounts=new Set(questions.slice(0,counted).map(q=>sips?(q.s??sipCount):0));
+  if(amounts.size>1)sipStart=counted;
+  for(const p of players)p.totalSips=p.token&&!sipStart?Math.max(0,counted-p.score/100)*([...amounts][0]||0):0
+ }
  hostHistory();bindHost()
 }
 function restoreButton(){
