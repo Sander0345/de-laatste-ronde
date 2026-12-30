@@ -103,7 +103,7 @@ function compileSlides({items,assets,id}){
   if(number){
    const choices=[],parts=[];
    for(const line of body){
-    const opt=line.match(/^([A-I])\s*[.:)]\s*(.+)$/i);
+    const opt=line.match(/^([A-K])\s*[.:)]\s*(.+)$/i);
     if(opt){choices.push(opt[2]);continue}
     if(!choices.length)parts.push(line);else choices[choices.length-1]+=' '+line
    }
@@ -116,7 +116,7 @@ function compileSlides({items,assets,id}){
    const answer=[title.replace(/^antwoord\s*:?\s*/i,''),...body].filter(Boolean);
    last.answerMedia.push(...pictures);
    const answerText=answer[0]||'';
-   const letter=answerText.match(/^([A-I])(?:\b|[,.!:])/i);
+   const letter=answerText.match(/^([A-K])(?:\b|[,.!:])/i);
    if(/^alle(?:maal)?\b.*\bgoed\b/i.test(answerText)){last.all=true;last.k=0}
    else if(letter)last.k=letter[1].toUpperCase().charCodeAt(0)-65;
    else if(!last.a.length&&answerText){
@@ -134,7 +134,7 @@ function compileSlides({items,assets,id}){
  }
  if(!questions.length)throw Error('Geen vragen gevonden. Begin elke vraagdia met ‘Vraag 1’, ‘Vraag 2’, enzovoort.');
  for(const q of questions){
-  if(q.a.length<2||q.a.length>9)throw Error('Controleer vraag '+q.source+'. Gebruik twee tot negen opties of een naam uit de groep als antwoord.');
+  if(q.a.length<2||q.a.length>11)throw Error('Controleer vraag '+q.source+'. Gebruik twee tot elf opties of een naam uit de groep als antwoord.');
   if(q.k===null||q.k<0||q.k>=q.a.length){q.k=null;unresolved.push(q.source)}
  }
  questions[0].opening=opening;
@@ -176,7 +176,7 @@ async function readPhoto(id){
 }
 function savedDeck(){
  const pack=sessionDeck||getLocal('powerpoint');
- return pack?.questions?.length&&pack.questions.every(validQuestion)?pack:null
+ return pack?.questions?.length&&pack.questions.every(validQuestion)?includeNewFaces(pack):null
 }
 function importButton(){
  const pack=savedDeck();

@@ -50,6 +50,12 @@
  #projector:not([hidden])+#stage .vBase{font-size:clamp(16px,1.45vw,22px);gap:7px;line-height:1.05}
  #projector:not([hidden])+#stage .recapNote{font-size:clamp(19px,1.85vw,30px);max-width:98%}
  .faceAnswers,.faceGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .faceAnswers:has(.answer:nth-child(10)),.faceGrid:has(.voteCard:nth-child(10)){grid-template-columns:repeat(4,minmax(0,1fr));column-gap:1.3vw}
+ .faceAnswers .answer{min-width:0;padding:7px;gap:.45em;font-size:clamp(19px,2vw,29px)}
+ .faceGrid .vBase{flex-wrap:wrap;gap:2px 6px}
+ .faceGrid .votePaper{padding:7px 4px}
+ .faceGrid .vTop{font-size:clamp(20px,2vw,32px);gap:.35em}
+ .faceGrid .voteCard.absent:nth-child(12){grid-column:auto;width:100%}
  #projector:not([hidden])+#stage .faceAnswers .answer{padding:7px;font-size:clamp(18px,1.8vw,31px);gap:6px}
  #projector:not([hidden])+#stage .many .votePaper{padding:6px 4px 4px}
  #projector:not([hidden])+#stage .many .vBase{font-size:clamp(15px,1.25vw,22px)}
@@ -57,6 +63,10 @@
  #projector:not([hidden])+#stage .actions{gap:10px}
  #projector:not([hidden])+#stage .btn{font-size:clamp(21px,1.9vw,32px);padding:9px 14px;min-height:43px}
  #projector:not([hidden])+#stage .small{font-size:clamp(18px,1.57vw,24px);padding:8px 11px}
+}
+@media(min-width:761px) and (max-width:1220px){
+ #projector:not([hidden])+#stage .faceAnswers .answer{flex-direction:column;position:relative;padding:4px;gap:2px}
+ #projector:not([hidden])+#stage .faceAnswers .type{position:absolute;left:-4px;top:-6px;font-size:16px}
 }
 @media(min-width:761px) and (max-height:820px){
  #projector:not([hidden])+#stage{padding-block:27px 19px;gap:12px}

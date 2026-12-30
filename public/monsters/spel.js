@@ -108,7 +108,7 @@ function bindHost(){
    pub=hex(relayKeys().publicKey);
    if(!relayHost)relayHost=new RelayHost()
   }
-  roomLink=location.href.split(/[?#]/)[0]+'?v=7.1'+fragment(room,pub);
+  roomLink=location.href.split(/[?#]/)[0]+'?v=7.2'+fragment(room,pub);
   const qr=qrcode(0,'M');qr.addData(roomLink);qr.make();qrMarkup=qr.createSvgTag(5,20);
   update()
  });
@@ -343,7 +343,7 @@ function lost(resumeRelay=false){
 function choose(v){
  if(v.started){page(`<div class="box stack"><h2>Al begonnen</h2><p>De kamer gaat na dit potje weer open.</p>${btn('home','Terug')}</div>`);return}
  page(`${tag('Kamer <b>'+room+'</b>'+(link?.isRelay?' · via 5G-route':''))}<h2 class="light">Wie ben jij?</h2>
- <p class="light">Tik op je eigen poppetje.</p><div class="roster ${v.slots.length===9?'nine':''}">${v.slots.map((p)=>`<button class="cast" style="--card:${paperFor(p)}" data-a="claim" data-id="${p.id}" ${p.busy?'disabled':''}>${badge(p)}<span class="type chosen">${esc(p.name)}</span>${p.busy?'<small>Bezet</small>':''}</button>`).join('')}</div>
+ <p class="light">Tik op je eigen poppetje.</p><div class="roster ${v.slots.length>=9?'portraitGrid':''}">${v.slots.map((p)=>`<button class="cast" style="--card:${paperFor(p)}" data-a="claim" data-id="${p.id}" ${p.busy?'disabled':''}>${badge(p)}<span class="type chosen">${esc(p.name)}</span>${p.busy?'<small>Bezet</small>':''}</button>`).join('')}</div>
  ${v.slots.every(p=>p.busy)?'<p class="light">Alle poppetjes zijn bezet. Vraag de host om er een toe te voegen.</p>':''}`);
  if(v.error)message(v.error)
 }
@@ -377,7 +377,7 @@ function quiz(v,mine){
  <div class="meter" style="visibility:${v.secs?'visible':'hidden'}"><div id="bar"></div></div>
  <div class="answers ${v.question.a.length>4?'many':''} ${v.question.faces?'faceAnswers':''}">${v.question.a.map((a,i)=>{
  const marked=(pending?.i??v.pick)===i;
- return `<button data-a="answer" data-id="${i}" style="--swatch:var(--${['red','blue','yellow','purple'][i%4]})" aria-pressed="${marked}" class="answer ${marked?'selected':''}" ${canPick?'':'disabled'}><span class="type">${'ABCDEFGHI'[i]}</span>${v.question.faces?badge({look:100+i,name:a}):''}<span>${esc(a)}</span></button>`
+ return `<button data-a="answer" data-id="${i}" style="--swatch:var(--${['red','blue','yellow','purple'][i%4]})" aria-pressed="${marked}" class="answer ${marked?'selected':''}" ${canPick?'':'disabled'}><span class="type">${'ABCDEFGHIJK'[i]}</span>${v.question.faces?badge({look:100+i,name:a}):''}<span>${esc(a)}</span></button>`
  }).join('')}</div>
  ${mine?`<p class="light" id="pickStatus">${pickMessage(v)}</p>`:''}
  <div id="waiting">${pendingList(v)}</div>
@@ -472,7 +472,7 @@ function questionEditor(i){
  const q=questionDraft;
  modal('Vraag '+(i+1),`<form id="questionEdit"><label>De vraag<textarea name="q" rows="2" required maxlength="320">${esc(q.q)}</textarea></label>
  <p>Vink elk goed antwoord aan. Spelers kiezen één optie. Laat alles leeg om zonder punten en slokken te spelen.</p>
- ${q.a.map((a,n)=>`<label class="narrow"><input type="checkbox" name="k" value="${n}" ${right(q,n)?'checked':''}>${'ABCDEFGHI'[n]}<input name="a" maxlength="180" required value="${esc(a)}"></label>`).join('')}
+ ${q.a.map((a,n)=>`<label class="narrow"><input type="checkbox" name="k" value="${n}" ${right(q,n)?'checked':''}>${'ABCDEFGHIJK'[n]}<input name="a" maxlength="180" required value="${esc(a)}"></label>`).join('')}
  <label>Grap of uitleg na het antwoord<input name="j" maxlength="320" value="${esc(q.j)}"></label>
  <label>Bij een fout antwoord<select name="s"><option value="">Zoals in spelopties</option>${['Geen slok','1 slok','2 slokken','3 slokken','4 slokken','5 slokken'].map((t,n)=>`<option value="${n}" ${q.s===n?'selected':''}>${t}</option>`).join('')}</select></label>
  <p id="error" class="warn" role="alert"></p>

@@ -28,9 +28,15 @@ function templateQuestions(){
  return mapped.every(validQuestion)?mapped:null
 }
 function validQuestion(v){
- return !!v&&typeof v.q==='string'&&v.q.trim()&&Array.isArray(v.a)&&v.a.length>=2&&v.a.length<=9&&
+ return !!v&&typeof v.q==='string'&&v.q.trim()&&Array.isArray(v.a)&&v.a.length>=2&&v.a.length<=11&&
  v.a.every(a=>typeof a==='string'&&a.trim())&&(v.k===null||(Number.isInteger(v.k)&&v.k>=0&&v.k<v.a.length))&&
  (!v.also||Array.isArray(v.also)&&v.also.every(i=>Number.isInteger(i)&&i>=0&&i<v.a.length))
+}
+function includeNewFaces(deck){
+ for(const q of deck.questions){
+  if(q.faces&&q.a.length===9&&q.a.every((name,i)=>name===castNames[i]))q.a=castNames.slice()
+ }
+ return deck
 }
 function defaultQuestions(){
  const deck=savedDeck();if(deck)return JSON.parse(JSON.stringify(deck.questions));

@@ -55,8 +55,8 @@ function monster(n,style=n){
  return `<svg aria-hidden="true" viewBox="0 -6 200 210" class="monster m${v}" stroke="${ink}" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round"><polygon points="${p}" fill="${c}" stroke-width="7"/><path d="M${n%8===7?'32 138':'32 139'}Q94 188 164 141L146 167L104 181L55 170Z" stroke="none" fill="${d}"/><path d="M43 69L34 83M32 91L30 96" stroke="#fff" opacity=".55" fill="none" stroke-width="5"/><g stroke="none" fill="${d}"><circle cx="43" cy="115" r="5"/><circle cx="34" cy="123" r="3"/><circle cx="152" cy="137" r="4"/></g>${eyes[v]}${mouths[v]}${hats[v]}</svg>`;
 }
 // Portrait numbers are stable, including in paused rooms. 0–7 are the original monsters.
-const castNames=['Sander','Anna','Kyra','Jette','Swen','Manu','Iris','Sam','Sem'];
-const castColors=['#7cc582','#e89dc7','#7dcbe5','#f5d462','#f39b69','#96b1f1','#caa6ee','#ee8a8b','#71d2b6'];
+const castNames=['Sander','Anna','Kyra','Jette','Swen','Manu','Iris','Sam','Sem','Anouk','Teun'];
+const castColors=['#7cc582','#e89dc7','#7dcbe5','#f5d462','#f39b69','#96b1f1','#caa6ee','#ee8a8b','#71d2b6','#ffa885','#a6d86b'];
 function portraitOf(p){return Number.isInteger(p.look)?castNames[p.look-100]:null}
 function paperFor(p){return portraitOf(p)?castColors[p.look-100]:skins[p.color%8][0]}
 function badge(p){

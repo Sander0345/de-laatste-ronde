@@ -92,7 +92,7 @@ function revealScreen(v,mine){
   const foot=ids?.length&&done&&!neutral?(good?'+100 punten'+(r.s?' · Vrijuit!':''):r.s?word:'0 punten'):'';
   return `<div class="voteCard ${ids?'':'covered'} ${done?(neutral?'':good?'correct':'miss'):i===v.slide?'spotlight':''} ${absent?'absent':''}">
   <div class="voters">${votes.map(nameFlag).join('')}</div>
-  <div class="votePaper"><div class="vTop"><strong class="type">${absent?'–':'ABCDEFGHI'[i]}</strong><span>${esc(title)}</span>${good?icon('ok'):''}</div>
+  <div class="votePaper"><div class="vTop"><strong class="type">${absent?'–':'ABCDEFGHIJK'[i]}</strong><span>${esc(title)}</span>${good?icon('ok'):''}</div>
   <div class="vBase"><span>${count}</span>${foot?`<span class="verdict ${wrong?'penalty':''}">${foot}</span>`:''}</div></div></div>`
  }).join('');
  const win=right(r,v.pick);
@@ -102,7 +102,7 @@ function revealScreen(v,mine){
   ${win&&r.s?'<div>Je gaat vrijuit!</div>':''}</div></div>`:'';
  const controls=done?btn('next',ahead+' '+icon('next'),'primary'):`${r.seconds?btn('hold',r.paused?'Verder':'Pauze','small'):''}${btn('slide',v.slide===r.groups.length-1?'Toon uitslag':'Volgend antwoord','primary small')}${v.slide<r.groups.length-1?btn('finishReveal','Direct naar uitslag','small'):''}`;
  return `<section class="revealStage">
- <div class="row">${tag('Vraag <b>'+(v.idx+1)+'</b> / '+v.total)}${done?'':tag(v.slide===v.question.a.length?'Geen antwoord':'Antwoord <b>'+'ABCDEFGHI'[v.slide]+'</b>')}</div>
+ <div class="row">${tag('Vraag <b>'+(v.idx+1)+'</b> / '+v.total)}${done?'':tag(v.slide===v.question.a.length?'Geen antwoord':'Antwoord <b>'+'ABCDEFGHIJK'[v.slide]+'</b>')}</div>
  ${my}<h2 class="light recapQ">${esc(v.question.q)}</h2>
  <div class="recapGrid ${v.question.a.length>4?'many':''} ${v.question.faces?'faceGrid':''} ${v.list.length>10?'crowded':''}">${blocks}</div>
  
@@ -201,7 +201,7 @@ function cup(){
  <path fill="#fff9df" stroke-width="3.3" d="M56 14L61 25L75 26L65 35L67 48L56 42L45 48L47 35L37 27L50 25Z"/></svg>`
 }
 function shower(){
- return `<div class="paperRain" aria-hidden="true">${Array.from({length:54},(_,i)=>`<i style="left:${i*37%100}%;--delay:${(i%13)*.11}s;--drift:${(i%9-4)*2}vw;--fall:${1.8+i%6*.26}s;background:${castColors[i%9]}"></i>`).join('')}</div>`
+ return `<div class="paperRain" aria-hidden="true">${Array.from({length:54},(_,i)=>`<i style="left:${i*37%100}%;--delay:${(i%13)*.11}s;--drift:${(i%9-4)*2}vw;--fall:${1.8+i%6*.26}s;background:${castColors[i%castColors.length]}"></i>`).join('')}</div>`
 }
 function rank(v){
  const final=v.phase==='final',acts=ceremony(v.list);
