@@ -28,9 +28,11 @@ function templateQuestions(){
  return mapped.every(validQuestion)?mapped:null
 }
 function validQuestion(v){
- return !!v&&typeof v.q==='string'&&v.q.trim()&&Array.isArray(v.a)&&v.a.length===4&&
- v.a.every(a=>typeof a==='string'&&a.trim())&&Number.isInteger(v.k)&&v.k>=0&&v.k<4
+ return !!v&&typeof v.q==='string'&&v.q.trim()&&Array.isArray(v.a)&&v.a.length>=2&&v.a.length<=9&&
+ v.a.every(a=>typeof a==='string'&&a.trim())&&(v.k===null||(Number.isInteger(v.k)&&v.k>=0&&v.k<v.a.length))&&
+ (!v.also||Array.isArray(v.also)&&v.also.every(i=>Number.isInteger(i)&&i>=0&&i<v.a.length))
 }
 function defaultQuestions(){
+ const deck=savedDeck();if(deck)return JSON.parse(JSON.stringify(deck.questions));
  return templateQuestions()||samples.map(([q,a,k,j],i)=>({q,a:a.slice(),k,j,s:null}))
 }

@@ -13,7 +13,8 @@ function pairings(list){
  return list.filter(p=>!linked.includes(p)).map(p=>({p,mate:linked.find(m=>m.behind===p.id)}))
 }
 function firstAct(){return idx===0&&pairings(live()).some(x=>x.mate)}
-function revealEnd(){return live().some(p=>p.pick===-1)?5:4}
+function right(q,pick){return pick>=0&&q.k!==null&&!!(q.all||pick===q.k||q.also?.includes(pick))}
+function revealEnd(){return questions[idx].a.length+Number(live().some(p=>p.pick===-1))}
 function stepDuration(){
  if(onBoard(phase))return ceremony(live())[slide]?.ms||0;
  if(phase==='intro'&&firstAct())return [2800,2300,3000][slide]||0;
@@ -39,8 +40,8 @@ function advanceSlide(finish=false){
  if(phase!=='reveal'||slide>=revealEnd())return;
  stopShow();remainingMs=null;slide=finish?revealEnd():slide+1;
  if(slide===revealEnd()){
-  for(const p of live()){p.delta=p.pick===questions[idx].k?100:0;p.score+=p.delta;
-   p.totalSips=(p.totalSips||0)+(!p.delta&&sips?(questions[idx].s??sipCount):0)
+  for(const p of live()){p.delta=right(questions[idx],p.pick)?100:0;p.score+=p.delta;
+   p.totalSips=(p.totalSips||0)+(!p.delta&&sips&&questions[idx].k!==null?(questions[idx].s??sipCount):0)
   }
   tone([392,523,659,784])
  }else tone([340+slide*65,435+slide*65]);
@@ -62,47 +63,48 @@ function intro(v){
  const groups=pairings(v.list),special=v.idx===0&&groups.some(g=>g.mate);
  const step=special?v.slide:3,arrival=step>=2;
  const title=!special?(v.idx===0?'De vriendengroep':'Ronde '+(v.round+1)):['De OG’s','O jee…','De aanhang vergeten!','Nu zijn we compleet!'][step];
- return `${tag('Ronde '+(v.round+1)+' van '+Math.ceil(v.total/4))}
+ return `${tag('Ronde '+(v.round+1)+' van '+(v.rounds??Math.ceil(v.total/4)))}
  <h2 class="light showTitle">${title}</h2>
  <div class="gang ${step===2?'drive':''}" style="--size:${Math.max(1,v.list.length)}">
  ${groups.map(({p,mate},i)=>`<div class="couple">
  <div class="original">${badge(p)}${tag(esc(p.name))}</div>
  ${mate&&arrival?wagon(mate,i):''}</div>`).join('')}</div>
- ${isHost()?btn('next',step<3?'Intro overslaan':'Naar de vragen '+icon('next'),step<3?'small':'primary'):'<p class="light">Kijk naar het grote scherm.</p>'}`
+ ${isHost()?btn('next',step<3?'Intro overslaan':(v.idx===0&&v.hasOpening?'Start de show':'Naar de vragen')+' '+icon('next'),step<3?'small':'primary'):'<p class="light">Kijk naar het grote scherm.</p>'}`
 }
 function revealData(){
  const q=questions[idx],end=revealEnd(),done=slide===end;
- const groups=Array.from({length:end},(_,i)=>i>slide?null:live().filter(p=>p.pick===(i===4?-1:i)).map(p=>p.id));
- return {groups,done,k:done?q.k:null,j:done?q.j:'',s:done&&sips?(q.s??sipCount):0,paused:showPaused,seconds:slideSeconds}
+ const groups=Array.from({length:end},(_,i)=>i>slide?null:live().filter(p=>p.pick===(i===q.a.length?-1:i)).map(p=>p.id));
+ return {groups,done,k:done?q.k:null,all:done&&!!q.all,also:done?q.also:undefined,j:done?q.j:'',s:done&&q.k!==null&&sips?(q.s??sipCount):0,paused:showPaused,seconds:slideSeconds}
 }
 function nameFlag(p,i){
  return `<span class="flag" style="--swatch:${paperFor(p)};--n:${Math.min(i,8)}">${badge(p)}<span>${esc(p.name)}</span></span>`
 }
 function revealScreen(v,mine){
- const r=v.result,done=r.done,endRound=(v.idx+1)%4===0||v.idx===v.total-1;
- const ahead=endRound?(v.idx===v.total-1?'Eindstand':'Tussenstand'):'Volgende vraag';
+ const r=v.result,done=r.done,neutral=done&&r.k===null,endRound=v.endRound??((v.idx+1)%4===0||v.idx===v.total-1);
+ const ahead=v.hasBreak?'Tussendoor':endRound?(v.idx===v.total-1?'Eindstand':'Tussenstand'):'Volgende vraag';
  const word=r.s===1?'1 slok':r.s+' slokken';
  const blocks=r.groups.map((ids,i)=>{
-  const good=done&&r.k===i,wrong=done&&!good;
+  const absent=i===v.question.a.length;
+  const good=done&&!absent&&right(r,i),wrong=done&&!neutral&&!good;
   const votes=(ids||[]).map(id=>v.list.find(p=>p.id===id)).filter(Boolean);
-  const title=i===4?'Geen antwoord':v.question.a[i];
+  const title=absent?'Geen antwoord':v.question.a[i];
   const count=ids?ids.length+(ids.length===1?' speler':' spelers'):'';
-  const foot=ids?.length&&done?(good?'+100 punten'+(r.s?' · Vrijuit!':''):r.s?word:'0 punten'):'';
-  return `<div class="voteCard ${ids?'':'covered'} ${done?(good?'correct':'miss'):i===v.slide?'spotlight':''} ${i===4?'absent':''}">
+  const foot=ids?.length&&done&&!neutral?(good?'+100 punten'+(r.s?' · Vrijuit!':''):r.s?word:'0 punten'):'';
+  return `<div class="voteCard ${ids?'':'covered'} ${done?(neutral?'':good?'correct':'miss'):i===v.slide?'spotlight':''} ${absent?'absent':''}">
   <div class="voters">${votes.map(nameFlag).join('')}</div>
-  <div class="votePaper"><div class="vTop"><strong class="type">${'ABCD–'[i]}</strong><span>${esc(title)}</span>${good?icon('ok'):''}</div>
+  <div class="votePaper"><div class="vTop"><strong class="type">${absent?'–':'ABCDEFGHI'[i]}</strong><span>${esc(title)}</span>${good?icon('ok'):''}</div>
   <div class="vBase"><span>${count}</span>${foot?`<span class="verdict ${wrong?'penalty':''}">${foot}</span>`:''}</div></div></div>`
  }).join('');
- const win=v.pick===r.k;
- const my=done&&mine?`<div role="status" class="personal ${win?'won':'missed'}">
+ const win=right(r,v.pick);
+ const my=neutral?'<p class="tag">Voor de lol · Geen punten of slokken</p>':done&&mine?`<div role="status" class="personal ${win?'won':'missed'}">
   ${badge(mine)}<div><div class="myName">${esc(mine.name)}</div>
   <div class="type">${win?'+100 punten':r.s?word:'0 punten'}</div>
   ${win&&r.s?'<div>Je gaat vrijuit!</div>':''}</div></div>`:'';
  const controls=done?btn('next',ahead+' '+icon('next'),'primary'):`${r.seconds?btn('hold',r.paused?'Verder':'Pauze','small'):''}${btn('slide',v.slide===r.groups.length-1?'Toon uitslag':'Volgend antwoord','primary small')}${v.slide<r.groups.length-1?btn('finishReveal','Direct naar uitslag','small'):''}`;
  return `<section class="revealStage">
- <div class="row">${tag('Vraag <b>'+(v.idx+1)+'</b> / '+v.total)}${done?'':tag(v.slide===4?'Geen antwoord':'Antwoord <b>'+'ABCD'[v.slide]+'</b>')}</div>
+ <div class="row">${tag('Vraag <b>'+(v.idx+1)+'</b> / '+v.total)}${done?'':tag(v.slide===v.question.a.length?'Geen antwoord':'Antwoord <b>'+'ABCDEFGHI'[v.slide]+'</b>')}</div>
  ${my}<h2 class="light recapQ">${esc(v.question.q)}</h2>
- <div class="recapGrid ${v.list.length>10?'crowded':''}">${blocks}</div>
+ <div class="recapGrid ${v.question.a.length>4?'many':''} ${v.question.faces?'faceGrid':''} ${v.list.length>10?'crowded':''}">${blocks}</div>
  
  ${isHost()&&done&&r.j?`<p class="light recapNote">${esc(r.j)}</p>`:''}
  ${isHost()?`<div class="actions">${controls}</div>`:''}</section>`

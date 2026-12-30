@@ -41,11 +41,12 @@ function controls(){
  $('#nav').innerHTML=role==='home'?'':sq('back','back',isHost()?'Spel verlaten':'Terug');
  $('#controls').innerHTML=sq('sound',sound?'sound':'silent',sound?'Geluid uit':'Geluid aan')+((document.fullscreenEnabled||document.webkitFullscreenEnabled)?sq('full','full','Volledig scherm'):'')
 }
-function page(content,theme=0){
+function page(content,theme=0,v=null){
  document.body.className=role==='home'?'home':'';document.body.dataset.theme=theme;
- controls();stage.innerHTML=content;
+ controls();stage.innerHTML=content;project(v);
 }
 function reset(){
+ closePicture();
  resetShow();clearTimeout(revealTask);clearTimeout(hostRetryTask);
  owner=false;saveError=false;gameId='';frozen=null;pending=null;seq=0;closing=false;
  if(history.state?.dlrHost)try{history.replaceState(null,'',location.pathname+location.search)}catch{}
@@ -59,13 +60,13 @@ function home(){
  reset();page(titleArt()+`<div class="doors">
  <button class="choice" data-a="join">${device(true)}<span><span class="type">Meespelen</span><small>Op je telefoon</small></span></button>
  <button class="choice" data-a="host">${device(false)}<span><span class="type">Quiz hosten</span><small>Op het grote scherm</small></span></button></div>
- ${restoreButton()}<button class="rules" data-a="help">${icon('help')} <span>Spelregels</span></button>`)
+ ${restoreButton()}<div class="homeLinks">${importButton()}<button class="rules" data-a="help">${icon('help')} <span>Spelregels</span></button></div>`)
 }
 function rules(){
  modal('Zo speel je mee',`<p>Open <b>Quiz hosten</b> op de laptop en sluit die aan op de tv. Pas in de lobby de namen en vragen aan.</p>
  <p>Scan de QR-code met je telefoon of kies <b>Meespelen</b> en vul de zes cijfers in. Tik op je eigen poppetje. Eén telefoon per speler.</p>
  <p>De host start de ronde. Tik je antwoord aan. Als iedereen heeft gekozen, heb je nog drie seconden om te wisselen. Goed is 100 punten. Bij een fout antwoord of geen antwoord geeft het spel aan hoeveel slokken. Je kunt dit uitzetten. Water telt ook.</p>
- <p>Na elke vier vragen zie je de stand. De hoogste score wint. Bij gelijke scores deel je de plek.</p>
+ <p>Na elke ronde zie je de stand. De hoogste score wint. Bij gelijke scores deel je de plek.</p>
  <p class="note">Standaard wachten we op iedereen. De laptop bewaart het spel in deze browser. Na een onderbreking kies je Hervat spel. Laat op elke telefoon de quiz open. PeerJS verbindt apparaten rechtstreeks. Met de QR-code of speellink is er bij verbindingsproblemen een extra route via de publieke testserver van EMQX. Spelberichten worden daarvoor op je apparaat versleuteld. Bewaar de QR-code binnen je groep.</p>
  <div class="actions">${btn('demo','Test in je eentje','primary')}${btn('close','Duidelijk')}</div>`)
 }
@@ -77,10 +78,11 @@ function manual(error=''){
 }
 function setupPlayers(){players=roster.map((p,id)=>({...p,id,token:'',online:false,score:0,totalSips:0,pick:-1,delta:0,conn:null}))}
 function host(demo=false){
+ if(demo&&role==='home'){roster=rosterDefault();questions=defaultQuestions();templateName=savedDeck()?.name||quizTemplate.naam}
  reset();role=demo?'demo':'host';
  if(!demo){
   roster=rosterDefault();
-  questions=defaultQuestions();templateName=quizTemplate.naam;waitAll=true;
+  questions=defaultQuestions();templateName=savedDeck()?.name||quizTemplate.naam;waitAll=true;
   gameId=key()
  }
  setupPlayers();
@@ -105,7 +107,7 @@ function bindHost(){
    pub=hex(relayKeys().publicKey);
    if(!relayHost)relayHost=new RelayHost()
   }
-  roomLink=location.href.split(/[?#]/)[0]+'?v=6'+fragment(room,pub);
+  roomLink=location.href.split(/[?#]/)[0]+'?v=7'+fragment(room,pub);
   const qr=qrcode(0,'M');qr.addData(roomLink);qr.make();qrMarkup=qr.createSvgTag(5,20);
   update()
  });
@@ -194,10 +196,10 @@ function view(id){
  const acts=onBoard(phase)?ceremony(list):null;
  // v5 phones still use slide to identify the score group.
  const groupSlide=acts?(acts[slide]?.group??acts[acts.length-1].group+1):slide;
- return {t:'view',rev:seq,phase,idx,total:questions.length,list,id,round:Math.floor(idx/4),secs:closing?3:waitAll?0:seconds,closing,num:p?.voteNo||0,slide:groupSlide,boardStep:acts?slide:undefined,waitAll,ready,sips,sipStart,
+ return {t:'view',rev:seq,phase,idx,total:questions.length,list,id,round:roundNumber(questions,idx),rounds:roundNumber(questions,questions.length-1)+1,endRound:roundEnds(questions,idx),hasOpening:!!openingPages().length,hasBreak:!!q.after?.length,secs:closing?3:waitAll?0:seconds,closing,num:p?.voteNo||0,slide:groupSlide,boardStep:acts?slide:undefined,waitAll,ready,sips,sipStart,
  left:asking&&ends?Math.max(0,ends-Date.now()):0,
  pick:p?.pick??-1,locked:!ready||!asking||!!ends&&Date.now()>=ends,
- question:asking||reveal?{q:q.q,a:q.a}:null,
+ question:asking||reveal?{q:q.q,a:q.a,faces:!!q.faces}:null,
  result:reveal?revealData():null}
 }
 function update(){
@@ -217,27 +219,35 @@ function next(force=false){
  if(phase==='reveal'&&slide<revealEnd())return;
  if(onBoard(phase)&&slide<ceremony(live()).length)return;
  if(closing&&ends>Date.now())return;
+ const previous=slide,q=questions[idx];
  quiet();resetShow();clearTimeout(revealTask);closing=false;
  if(phase==='lobby')return startGame();
- if(phase==='intro'||phase==='reveal'&&(idx+1)%4!==0&&idx+1<questions.length){
- if(phase==='reveal')idx++;
+ if(phase==='intro'&&idx===0&&openingPages().length){phase='opening';seq++;update();return}
+ if(phase==='reveal'&&q.after?.length){phase='break';seq++;update();return}
+ if(phase==='opening'&&previous+1<openingPages().length||phase==='break'&&previous+1<q.after.length){
+  slide=previous+1;seq++;update();return
+ }
+ if(phase==='reveal'||phase==='break'){
+  if(roundEnds(questions,idx)){
+   phase=idx===questions.length-1?'final':'board';seq++;tone([196,147,98]);update();return
+  }
+  idx++;phase='intro'
+ }
+ if(phase==='intro'||phase==='opening'){
  phase='ask';seq++;players.forEach(p=>{p.pick=-1;p.voteNo=0;p.delta=0});
  ends=!waitAll&&seconds?Date.now()+seconds*1000:0;
- if(role==='demo')live().slice(1).forEach(p=>p.pick=rand(4));
+ if(role==='demo')live().slice(1).forEach(p=>p.pick=rand(questions[idx].a.length));
  say(questions[idx].spoken||questions[idx].q);update();return
  }
  if(phase==='ask'){
  phase='reveal';ends=0;seq++;
  tone([325,409]);update();return
  }
- if(phase==='reveal'){
- phase=idx===questions.length-1?'final':'board';seq++;tone([196,147,98]);update();return
- }
  if(phase==='board'){idx++;seq++;phase='intro';update();return}
  if(phase==='final'){if(role==='demo')return home();phase='lobby';idx=0;sipStart=0;seq++;players.forEach(p=>{p.score=0;p.totalSips=0;p.pick=-1});update()}
 }
 function answer(p,i,num){
- if(phase!=='ask'||!ready||!Number.isInteger(i)||i<0||i>3||ends&&Date.now()>=ends)return;
+ if(phase!=='ask'||!ready||!Number.isInteger(i)||i<0||i>=questions[idx].a.length||ends&&Date.now()>=ends)return;
  p.voteNo=num??(p.voteNo||0)+1;p.pick=i;update()
 }
 
@@ -296,7 +306,7 @@ function dial(){
  if(d.t==='view'){
  if(d.ready==null){manual('De host gebruikt een oude versie. Open een nieuwe kamer met de bijgewerkte quiz.');return}
  acknowledge(d);
- if(d.result?.done&&!last?.result?.done)tone(d.pick===d.result.k?[440,660,880]:[250,175]);
+ if(d.result?.done&&d.result.k!==null&&!last?.result?.done)tone(right(d.result,d.pick)?[440,660,880]:[250,175]);
  const same=last?.phase==='ask'&&d.phase==='ask'&&last.rev===d.rev&&last.ready===d.ready&&!!$('#pickStatus');
  const until=d.left?Date.now()+d.left:0;
  clientUntil=same&&d.closing&&last.closing&&clientUntil?Math.min(clientUntil,until):until;
@@ -352,6 +362,7 @@ function lobby(v){
  <h2 class="light">${n?n+' speler'+(n===1?'':'s')+' klaar':'Wie doet er mee?'}</h2>
  ${v.list.length?lineup(v.list,true):`${actor(roster[0])}<p class="light">Scan de code en kies je eigen poppetje.</p>`}
  <div class="actions">${btn('roster',icon('edit')+' Spelers','small')}${btn('questions',questions.length+' vragen','small')}${btn('settings','Spelopties','small')}</div>
+ <div class="actions">${importButton()}</div>
  <div class="actions">${btn('next',icon('play')+' Start de quiz','primary',n===v.list.length&&n&&ready?'':'disabled')}${!v.list.length?btn('test','Test solo','small'):''}</div></div></div>`
 }
 
@@ -363,9 +374,9 @@ function quiz(v,mine){
  <span class="tag ${v.closing?'countdown':''}" id="clock" ${v.secs?'':'hidden'}></span></div>
  <div class="box speech question">${esc(v.question.q)}</div>
  <div class="meter" style="visibility:${v.secs?'visible':'hidden'}"><div id="bar"></div></div>
- <div class="answers">${v.question.a.map((a,i)=>{
+ <div class="answers ${v.question.a.length>4?'many':''} ${v.question.faces?'faceAnswers':''}">${v.question.a.map((a,i)=>{
  const marked=(pending?.i??v.pick)===i;
- return `<button data-a="answer" data-id="${i}" style="--swatch:var(--${['red','blue','yellow','purple'][i]})" aria-pressed="${marked}" class="answer ${marked?'selected':''}" ${canPick?'':'disabled'}><span class="type">${'ABCD'[i]}</span><span>${esc(a)}</span></button>`
+ return `<button data-a="answer" data-id="${i}" style="--swatch:var(--${['red','blue','yellow','purple'][i%4]})" aria-pressed="${marked}" class="answer ${marked?'selected':''}" ${canPick?'':'disabled'}><span class="type">${'ABCDEFGHI'[i]}</span>${v.question.faces?badge({look:100+i,name:a}):''}<span>${esc(a)}</span></button>`
  }).join('')}</div>
  ${mine?`<p class="light" id="pickStatus">${pickMessage(v)}</p>`:''}
  <div id="waiting">${pendingList(v)}</div>
@@ -384,9 +395,10 @@ function render(v){
  if(v.phase==='lobby'){
  out=isHost()?lobby(v):mine?`${tag('Kamer '+room)}${actor(mine)}<h2 class="light">Hoi ${esc(mine.name)}!</h2><p class="light">Je zit erin. Wacht tot de host begint.</p>${lineup(v.list)}${btn('release','Ander poppetje kiezen','small')}`:''
  }else if(v.phase==='intro')out=intro(v);
+ else if(v.phase==='opening'||v.phase==='break')out=sceneScreen(v);
  else if(v.phase==='board'||v.phase==='final')out=rank(v);
  else out=quiz(v,mine);
- page(demo+(!v.ready?'<p class="tag">Verbinding herstellen…</p>':'')+out,v.phase==='lobby'?0:(v.round+1)%3);tick();
+ page(demo+(!v.ready?'<p class="tag">Verbinding herstellen…</p>':'')+out,v.phase==='lobby'?0:(v.round+1)%3,v);tick();
  if(onBoard(v.phase))runCounters();
  if(!v.ready)stage.querySelectorAll('button').forEach(b=>b.disabled=true)
 }
@@ -450,17 +462,17 @@ function saveRoster(){
 }
 function questionsEditor(){
  modal('Quizvragen',`<p>${esc(templateName)}. Aanpassingen blijven bewaard bij deze kamer op dit apparaat.</p>
- <div class="actions">${btn('newQ',icon('plus')+' Eigen vraag','primary small')}${btn('resetQ','Standaardset terug','small')}</div>
- <ol>${questions.map((q,i)=>`<li><button type="button" style="text-align:left;padding:9px" data-a="editQ" data-id="${i}">${icon('edit')} ${esc(q.q)}</button></li>`).join('')}</ol>
+ <div class="actions">${btn('newQ',icon('plus')+' Eigen vraag','primary small')}${btn('resetQ','Standaardset terug','small')}${importButton()}</div>
+ <ol>${questions.map((q,i)=>`<li><button type="button" style="text-align:left;padding:9px" data-a="editQ" data-id="${i}">${icon('edit')} ${q.k===null?'Nog open · ':''}${esc(q.q)}</button></li>`).join('')}</ol>
  <div class="actions">${btn('close','Klaar','primary')}</div>`)
 }
 function questionEditor(i){
  editIndex=i;questionDraft=questions[i]||{q:'',a:['','','',''],k:0,s:null,j:''};
  const q=questionDraft;
- modal('Vraag '+(i+1),`<form id="questionEdit"><label>De vraag<textarea name="q" rows="2" required maxlength="180">${esc(q.q)}</textarea></label>
- <p>Vink het juiste antwoord aan.</p>
- ${q.a.map((a,n)=>`<label class="narrow"><input type="radio" name="k" value="${n}" ${q.k===n?'checked':''}>${'ABCD'[n]}<input name="a" maxlength="80" required value="${esc(a)}"></label>`).join('')}
- <label>Grap of uitleg na het antwoord<input name="j" maxlength="154" value="${esc(q.j)}"></label>
+ modal('Vraag '+(i+1),`<form id="questionEdit"><label>De vraag<textarea name="q" rows="2" required maxlength="320">${esc(q.q)}</textarea></label>
+ <p>Vink elk goed antwoord aan. Spelers kiezen één optie. Laat alles leeg om zonder punten en slokken te spelen.</p>
+ ${q.a.map((a,n)=>`<label class="narrow"><input type="checkbox" name="k" value="${n}" ${right(q,n)?'checked':''}>${'ABCDEFGHI'[n]}<input name="a" maxlength="180" required value="${esc(a)}"></label>`).join('')}
+ <label>Grap of uitleg na het antwoord<input name="j" maxlength="320" value="${esc(q.j)}"></label>
  <label>Bij een fout antwoord<select name="s"><option value="">Zoals in spelopties</option>${['Geen slok','1 slok','2 slokken','3 slokken','4 slokken','5 slokken'].map((t,n)=>`<option value="${n}" ${q.s===n?'selected':''}>${t}</option>`).join('')}</select></label>
  <p id="error" class="warn" role="alert"></p>
  <div class="actions">${questions[i]&&questions.length>1?btn('deleteQ','Verwijderen','small danger'):''}${btn('questions','Annuleren','small')}<button class="btn primary">Opslaan</button></div></form>`)
@@ -485,8 +497,9 @@ document.addEventListener('submit',e=>{
  if(e.target.id==='people')saveRoster();
  if(e.target.id==='questionEdit'){
  const q=f.get('q').trim(),a=f.getAll('a').map(t=>t.trim());
- if(!q||a.includes('')||new Set(a.map(t=>t.toLowerCase())).size!==4){$('#error').textContent='Vul een vraag en vier verschillende antwoorden in.';return}
- questions[editIndex]={q,a,k:Number(f.get('k')),s:f.get('s')===''?null:Number(f.get('s')),j:f.get('j').trim(),spoken:questionDraft.q===q?questionDraft.spoken:''};update();questionsEditor()
+ if(!q||a.includes('')||new Set(a.map(t=>t.toLowerCase())).size!==a.length){$('#error').textContent='Vul de vraag in en geef verschillende antwoorden.';return}
+ const good=f.getAll('k').map(Number);
+ questions[editIndex]={...questionDraft,q,a,k:good[0]??null,all:good.length===a.length,also:good.slice(1),s:f.get('s')===''?null:Number(f.get('s')),j:f.get('j').trim(),spoken:questionDraft.q===q?questionDraft.spoken:''};update();questionsEditor()
  }
 });
 document.addEventListener('input',e=>{if(e.target.id==='code')e.target.value=e.target.value.replace(/[^0-9]/g,'').slice(0,6)});
@@ -500,14 +513,21 @@ document.addEventListener('click',async e=>{
  case 'back':leave();break;
  case 'home':home();break;
  case 'exit':if(last?.phase==='lobby')send(link,{t:'release'});home();break;
- case 'sound':sound=!sound;if(!sound)quiet();else tone();controls();preserve();break;
+ case 'sound':sound=!sound;if(!sound){quiet();const video=$('#projector video');if(video)video.muted=true}else tone();controls();preserve();break;
  case 'full':try{
  if(document.fullscreenElement||document.webkitFullscreenElement)await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
  else{const root=document.documentElement;await (root.requestFullscreen||root.webkitRequestFullscreen).call(root)}
  }catch{message('Volledig scherm is niet beschikbaar.')}break;
  case 'join':manual();$('#code')?.focus();break;
  case 'retry':retry=0;joining=false;dial();break;
- case 'host':openHost();break;
+ case 'host':if(dlg.open)dlg.close();openHost();break;
+ case 'presentation':deckDialog();break;
+ case 'coverBack':home();break;
+ case 'browse':$('#deckFile').click();break;
+ case 'zoom':zoomPhoto();break;
+ case 'nextPhoto':nextPhoto();break;
+ case 'videoSound':videoSound();break;
+ case 'retryPack':loadPrivateShow();break;
  case 'newHost':host();break;
  case 'resume':resume(String(i));break;
  case 'discard':confirmAction('Kamer '+i+' wissen?','De opgeslagen vragen, antwoorden en scores van deze kamer vervallen.','discardOK','Wissen');dlg.querySelector('[data-a="discardOK"]').dataset.id=i;break;
@@ -553,7 +573,7 @@ document.addEventListener('click',async e=>{
  case 'editQ':questionEditor(i);break;
  case 'newQ':questionEditor(questions.length);break;
  case 'resetQ':confirmAction('Standaardset terug?','Je eigen vragen worden vervangen door de standaardvragen.','resetOK','Terugzetten');break;
- case 'resetOK':questions=defaultQuestions();update();questionsEditor();break;
+ case 'resetOK':questions=defaultQuestions();templateName=savedDeck()?.name||quizTemplate.naam;update();questionsEditor();break;
  case 'deleteQ':confirmAction('Vraag verwijderen?',esc(questions[editIndex].q),'deleteOK','Verwijderen');break;
  case 'deleteOK':questions.splice(editIndex,1);update();questionsEditor();break;
  case 'answer':if(role==='demo')answer(players[me],i);else if(role==='player')trackAnswer(i);break;
@@ -585,8 +605,10 @@ setInterval(()=>{
 },3000);
 document.addEventListener('visibilitychange',wake);window.addEventListener('online',wake);
 window.addEventListener('pageshow',e=>{if(e.persisted)wake()});
+$('#deckFile').addEventListener('change',e=>{const file=e.target.files[0];e.target.value='';importDeck(file)});
 decorate();
 const invited=location.hash.match(/^#([0-9]{6})(?:[.]([0-9a-f]{64}))?$/);
-if(invited)join(invited[1],invited[2]);
+if(location.hash.startsWith('#host='))loadPrivateShow();
+else if(invited)join(invited[1],invited[2]);
 else if(history.state?.dlrHost&&readRoom(history.state.dlrHost))resume(history.state.dlrHost);
 else home();

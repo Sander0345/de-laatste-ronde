@@ -24,7 +24,7 @@ function readRoom(code){
  const x=getLocal(keyFor(code));
  if(!x||x.room!==code||!x.gameId||!Array.isArray(x.players)||!x.players.length||x.players.length>24||
   !Array.isArray(x.questions)||!x.questions.length||!x.questions.every(validQuestion)||!x.questions[x.idx]||
-  !['lobby','intro','ask','reveal','board','final'].includes(x.phase))return null;
+  !['lobby','intro','opening','break','ask','reveal','board','final'].includes(x.phase))return null;
  return x
 }
 function savedRooms(){
@@ -38,7 +38,7 @@ function savedRooms(){
  return [...codes].map(readRoom).filter(Boolean).sort((a,b)=>b.at-a.at)
 }
 function position(x){
- const n=x.idx+1,part={lobby:'Lobby',intro:'Intro ronde '+Math.ceil(n/4),ask:'Vraag '+n+' van '+x.questions.length,reveal:'Antwoord '+n+' van '+x.questions.length,board:'Tussenstand',final:'Eindstand'};
+ const n=x.idx+1,part={lobby:'Lobby',opening:'Opening',break:'Pauze na vraag '+n,intro:'Intro ronde '+(roundNumber(x.questions,x.idx)+1),ask:'Vraag '+n+' van '+x.questions.length,reveal:'Antwoord '+n+' van '+x.questions.length,board:'Tussenstand',final:'Eindstand'};
  return part[x.phase]||'Pauze'
 }
 function remember(){
