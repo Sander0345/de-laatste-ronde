@@ -49,7 +49,8 @@ function reset(){
  closePicture();
  resetShow();clearTimeout(revealTask);clearTimeout(hostRetryTask);
  owner=false;saveError=false;gameId='';frozen=null;pending=null;seq=0;closing=false;
- if(history.state?.dlrHost)try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+ pendingShow='';loadRevision++;
+ if(history.state?.dlrHost||history.state?.dlrCover)try{history.replaceState(null,'',location.pathname+location.search)}catch{}
  role='home';resetRoutes();clearTimeout(reTimer);clearTimeout(connectTimer);quiet();
  let old=peer;peer=null;link=null;connections.clear();if(old)old.destroy();
  players=[];phase='lobby';idx=0;ends=0;me=-1;retry=0;last=null;joining=false;room='';token='';ready=false;reopen=false;hostTry=0;
@@ -107,7 +108,7 @@ function bindHost(){
    pub=hex(relayKeys().publicKey);
    if(!relayHost)relayHost=new RelayHost()
   }
-  roomLink=location.href.split(/[?#]/)[0]+'?v=7'+fragment(room,pub);
+  roomLink=location.href.split(/[?#]/)[0]+'?v=7.1'+fragment(room,pub);
   const qr=qrcode(0,'M');qr.addData(roomLink);qr.make();qrMarkup=qr.createSvgTag(5,20);
   update()
  });
@@ -607,8 +608,12 @@ document.addEventListener('visibilitychange',wake);window.addEventListener('onli
 window.addEventListener('pageshow',e=>{if(e.persisted)wake()});
 $('#deckFile').addEventListener('change',e=>{const file=e.target.files[0];e.target.value='';importDeck(file)});
 decorate();
+window.addEventListener('hashchange',()=>{
+ if(location.hash.startsWith('#host=')&&role==='home')loadPrivateShow()
+});
 const invited=location.hash.match(/^#([0-9]{6})(?:[.]([0-9a-f]{64}))?$/);
 if(location.hash.startsWith('#host='))loadPrivateShow();
 else if(invited)join(invited[1],invited[2]);
 else if(history.state?.dlrHost&&readRoom(history.state.dlrHost))resume(history.state.dlrHost);
+else if(history.state?.dlrCover&&history.state.dlrCover===savedDeck()?.id)privateCover(savedDeck(),true);
 else home();

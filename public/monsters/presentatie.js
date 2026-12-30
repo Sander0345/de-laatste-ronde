@@ -324,7 +324,7 @@ async function project(v,index=0,force=false){
   pane.append(media);
   if(v.phase!=='cover'&&items.length>1&&!videoUrl)cycleTimer=setTimeout(()=>{if(version===frameVersion&&!screen.classList.contains('enlarged'))nextPhoto()},6000)
  }catch{
-  if(version===frameVersion)screen.innerHTML='<p class="light">Beeld ontbreekt op dit apparaat. Laad de PowerPoint in de oorspronkelijke browser.</p>'
+  if(version===frameVersion)screen.innerHTML='<p class="light">Beeld ontbreekt. Open de privélink opnieuw of laad de PowerPoint op deze laptop.</p>'
  }
 }
 function nextPhoto(){
@@ -373,26 +373,40 @@ async function unpackShow(fragment,progress){
  pack.private=true;
  return {pack,assets}
 }
+let pendingShow='',loadRevision=0;
 async function loadPrivateShow(){
- const fragment=location.hash;
+ const fragment=location.hash||pendingShow;
+ const revision=++loadRevision;
+ pendingShow=fragment;
+ if(dlg.open)dlg.close();
+ try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+
  page(`<div class="stack loadingShow">${tag('Alleen voor de host')}<h2 class="light">De show wordt klaargezet</h2>${actor(roster[0])}<progress id="showProgress" max="100" value="0"></progress><p role="status" id="loadInfo" class="light">Foto’s en filmpjes laden…</p></div>`);
  const label=$('#loadInfo'),bar=$('#showProgress');
  try{
   const {pack,assets}=await unpackShow(fragment,(n,total)=>{
    bar.value=Math.floor(100*n/total);label.textContent='Foto’s en filmpjes laden · '+bar.value+'%'
   });
+  if(revision!==loadRevision)return;
   label.textContent='De quiz wordt bewaard op dit apparaat…';
   let saved=false;
-  try{await storePhotos(assets);saved=putLocal('powerpoint',pack)}catch{temporaryAssets=assets}
+  try{
+   await storePhotos(assets);
+   if(revision!==loadRevision)return;
+   saved=putLocal('powerpoint',pack)
+  }catch{if(revision!==loadRevision)return;temporaryAssets=assets}
+  pendingShow='';
   sessionDeck=pack;questions=defaultQuestions();templateName=pack.name;
   home();privateCover(pack,saved)
  }catch(err){
+  if(revision!==loadRevision)return;
   page(`<section class="stack"><h2 class="light">Laden lukt nog niet</h2>
   <p class="light">${esc(err.name==='Error'?err.message:'Open de volledige privélink in een recente browser en probeer het opnieuw.')}</p>
   <div class="actions">${btn('retryPack','Opnieuw proberen','primary')}${btn('home','Terug naar start','small')}</div></section>`)
  }
 }
 function privateCover(pack,saved){
+ if(saved)try{history.replaceState({dlrCover:pack.id},'',location.pathname+location.search)}catch{}
  const rounds=roundNumber(pack.questions,pack.questions.length-1)+1;
  page(`<section class="stack showCover">
  ${tag('Oud &amp; nieuw · 2026 / 2027')}
