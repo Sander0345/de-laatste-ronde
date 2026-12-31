@@ -103,7 +103,7 @@ function compileSlides({items,assets,id}){
   if(number){
    const choices=[],parts=[];
    for(const line of body){
-    const opt=line.match(/^([A-K])\s*[.:)]\s*(.+)$/i);
+    const opt=line.match(/^([A-K])\s*[.:;)]\s*(.+)$/i);
     if(opt){choices.push(opt[2]);continue}
     if(!choices.length)parts.push(line);else choices[choices.length-1]+=' '+line
    }
@@ -126,9 +126,19 @@ function compileSlides({items,assets,id}){
     if(correct!==-1){last.a=[...castNames];last.k=correct;last.faces=true}
    }
    last.j=(last.all?answer:letter?answer.slice(1):[]).join(' ');
+   if(letter){
+    const pair=answerText.match(/^([A-K])\s+(?:en|&)\s+([A-K])\b/i)
+     ||answerText.match(/^([A-K])\b.*\bmaar\s+([A-K])\s+is\s+(?:stiekem\s+)?ook\s+goed\b/i);
+    if(pair){
+     const other=pair[2].toUpperCase().charCodeAt(0)-65;
+     if(other!==last.k&&other<last.a.length)last.also=[other]
+    }
+   }
    if(letter&&answerText.length>56)last.j=[answerText.slice(1).replace(/^[\s,.!:-]+/,''),last.j].join(' ').trim()
   }else if(!skip&&(lines.length||pictures.length)){
    const page={title,lines:body,pictures,rules:/^spelregels/i.test(title)};
+   // A heads-up belongs to the next scene, without an extra scoreboard.
+   if(/^(?:kleine\s+)?(?:trigger|waarschuwing)\b/i.test(title))page.interlude=true;
    if(last)last.after.push(page);else opening.push(page)
   }
  }
@@ -138,10 +148,12 @@ function compileSlides({items,assets,id}){
   if(q.k===null||q.k<0||q.k>=q.a.length){q.k=null;unresolved.push(q.source)}
  }
  questions[0].opening=opening;
- const media=[...assets.values()];
+ const photos=new Set(),videos=new Set();
+ for(const {pictures} of items)for(const {image,video} of pictures){
+  if(video)videos.add(video);else if(image)photos.add(image)
+ }
  return {id,name:opening[0]?.title||'Pubquiz',questions,empty,unresolved,
-  photos:media.filter(m=>m.type.startsWith('image/')).length-media.filter(m=>m.type.startsWith('video/')).length,
-  videos:media.filter(m=>m.type.startsWith('video/')).length}
+  photos:photos.size,videos:videos.size}
 }
 
 // Keep media outside the room state. Each revision has its own IDs, so another
@@ -188,7 +200,7 @@ function deckDialog(){
  const pack=savedDeck();
  const info=pack?`<div class="deckStats">${tag(roundNumber(pack.questions,pack.questions.length-1)+1+' rondes')}${tag(pack.questions.length+' vragen')}${tag(pack.photos+' foto’s')}${tag(pack.videos+' filmpjes')}</div>`:'';
  modal(pack?esc(quizTitle(pack.name)):'PowerPoint',`${info}
- ${pack&&role==='home'?`<div class="actions">${btn('host',icon('play')+' Quiz hosten','primary')}${btn('demo','Test met de groep','small')}</div>`:''}
+ ${pack&&role==='home'?`<div class="actions">${btn('host',icon('play')+' Quiz hosten','primary')}${btn('demo','Test met de groep','small')}${pack.videos?btn('testMedia','Beeld en geluid testen','small'):''}</div>`:''}
  <div id="importStatus" role="status"></div>
  ${pack&&pack.unresolved.length?`<p>Nog geen antwoord bij vraag ${pack.unresolved.join(' en ')}. Vul dit in bij Vragen in de lobby. Tot die tijd telt de vraag niet mee.</p>`:''}
  ${pack&&pack.empty.length?`<p class="note">${pack.empty.length} lege vraagdia’s overgeslagen.</p>`:''}
@@ -229,7 +241,7 @@ async function importDeck(file){
   try{
    await storePhotos(x.assets);saved=putLocal('powerpoint',pack)
   }catch{}
-  temporaryAssets=x.assets;readyMedia.clear();checkedPhotos.clear()
+  temporaryAssets=x.assets;readyMedia.clear();checkedPhotos.clear();checkedVideos.clear();inlineVideos.clear()
   sessionDeck=pack;
   if(role!==initialRole||room!==initialRoom||phase!=='lobby')return;
   questions=defaultQuestions();templateName=pack.name;
@@ -241,7 +253,8 @@ async function importDeck(file){
 }
 function roundEnds(set,i){
  if(i===set.length-1)return true;
- return set.some(q=>q.after?.length)?!!set[i]?.after?.length:(i+1)%4===0
+ const boundary=q=>q.after?.some(scene=>!scene.interlude);
+ return set.some(boundary)?!!boundary(set[i]):(i+1)%4===0
 }
 function roundNumber(set,i){return set.slice(0,i).filter((q,n)=>roundEnds(set,n)).length}
 function openingPages(){return questions[0]?.opening||[]}
@@ -252,7 +265,7 @@ function extraPage(){
 function sceneScreen(v){
  if(!isHost())return `${tag(v.phase==='break'?'Tussendoor':'De quiz begint')}<h2 class="light">Kijk naar het grote scherm</h2>`;
  const scene=extraPage(),pages=phase==='opening'?openingPages():questions[idx].after;
- const ahead=slide<pages.length-1?'Verder':phase==='opening'?'Eerste vraag':idx===questions.length-1?'Eindstand':'Tussenstand';
+ const ahead=slide<pages.length-1?'Verder':phase==='opening'?'Eerste vraag':idx===questions.length-1?'Eindstand':roundEnds(questions,idx)?'Tussenstand':'Volgende vraag';
  const lines=scene.rules?['Iedereen speelt voor zichzelf.','Gebruik je telefoon om te antwoorden.','Als iedereen heeft gekozen, heb je nog drie seconden om te wisselen.',sips?`Per fout antwoord ${sipCount} ${sipCount===1?'slok':'slokken'}. Water telt ook.`:'Een goed antwoord levert 100 punten op.']:scene.lines;
  return `<section class="scenePage stack">${tag(phase==='break'?'Tussendoor':scene.rules?'Zo speel je mee':'Oud &amp; nieuw')}
  <h2 class="light">${esc(quizTitle(scene.title))}</h2>
@@ -356,9 +369,92 @@ function pictureList(set){
  }
  return [...items]
 }
+// Check a decoded frame, not just the presence of the MP4 bytes.
+const checkedVideos=new Set(),inlineVideos=new Map();
+async function videoURL(id,inline=false){
+ const blob=await assetFor(id);
+ if(!inline&&!inlineVideos.has(id)&&typeof URL.createObjectURL==='function')return URL.createObjectURL(blob);
+ if(!inlineVideos.has(id))inlineVideos.set(id,dataSource(new Uint8Array(await blob.arrayBuffer()),blob.type));
+ return inlineVideos.get(id)
+}
+function releaseVideo(url){if(url?.startsWith('blob:'))URL.revokeObjectURL(url)}
+function firstFrame(url){
+ return new Promise((resolve,reject)=>{
+  const clip=document.createElement('video');
+  clip.playsInline=true;clip.defaultMuted=true;clip.muted=true;clip.preload='auto';
+  const timer=setTimeout(()=>done(false),10000);
+  function done(ok){
+   clearTimeout(timer);
+   clip.onloadeddata=clip.oncanplay=clip.onerror=null;
+   const valid=ok&&clip.videoWidth>0&&clip.videoHeight>0&&clip.readyState>=2&&clip.duration>0&&Number.isFinite(clip.duration);
+   clip.removeAttribute('src');clip.load();
+   if(valid)resolve();else reject(Error('Geen videobeeld.'))
+  }
+  clip.onloadeddata=clip.oncanplay=()=>done(true);
+  clip.onerror=()=>done(false);
+  clip.src=url;clip.load()
+ })
+}
+async function checkClip(id,current){
+ for(const inline of [false,true]){
+  if(!current())return;
+  let url;
+  try{
+   url=await videoURL(id,inline);
+   if(!current())return;
+   await firstFrame(url);
+   if(current())checkedVideos.add(id);
+   return
+  }catch(err){
+   if(inline){readyMedia.delete(id);inlineVideos.delete(id);throw err}
+  }finally{releaseVideo(url)}
+ }
+}
+function clipList(set){
+ const clips=[];
+ function add(items,where){
+  for(const item of items||[])if(item.video)clips.push({id:item.video,where})
+ }
+ set.forEach((q,i)=>{
+  for(const page of q.opening||[])add(page.pictures,'Intro');
+  add(q.askMedia,'Vraag '+(i+1));add(q.answerMedia,'Antwoord '+(i+1));
+  for(const page of q.after||[])add(page.pictures,'Na vraag '+(i+1))
+ });
+ return clips
+}
+function mediaTest(){
+ const set=defaultQuestions(),clips=clipList(set);
+ checkBeforePlay(set,()=>{
+  const ready=pictureList(set).length;
+  modal('Beeld en geluid',`<p role="status">Alle ${ready} bestanden zijn ingelezen. ${clips.length?'Kies een filmpje en druk op afspelen om het geluid te testen.':''}</p>
+   ${clips.length?`<label>Filmpje <select id="testClip">${clips.map((clip,i)=>`<option value="${i}">${i+1} / ${clips.length} · ${clip.where}</option>`).join('')}</select></label>
+   <video controls playsinline preload="auto" style="width:100%;height:34svh;background:var(--ink);display:block"></video>`:''}
+   <div class="actions">${btn('close','Klaar','primary')}</div>`);
+  if(!clips.length)return;
+  const list=$('#testClip'),player=dlg.querySelector('video');
+  let current='',turn=0;
+  function resetClip(){
+   turn++;player.pause();player.removeAttribute('src');player.load();releaseVideo(current);current=''
+  }
+  async function chooseClip(){
+   resetClip();const version=turn;
+   try{
+    const url=await videoURL(clips[+list.value].id);
+    if(version!==turn||!dlg.open||!player.isConnected){releaseVideo(url);return}
+    current=url;player.src=current
+   }catch{message('Open de beeldtest opnieuw.')}
+  }
+  list.onchange=chooseClip;dlg.addEventListener('close',function endPreviewClip(){
+   if(dlg.open&&player.isConnected)return;
+   dlg.removeEventListener('close',endPreviewClip);resetClip()
+  });chooseClip()
+ })
+}
+
+
 async function checkBeforePlay(set,begin){
  const files=pictureList(set);
- const pending=files.filter(([id,video])=>video?!readyMedia.has(id):!checkedPhotos.has(id));
+ const pending=files.filter(([id,video])=>video?!checkedVideos.has(id):!checkedPhotos.has(id));
  if(!pending.length)return begin();
  const origin=room,step=phase,who=role;
  modal('Beeld controleren',`<p id="mediaProgress" role="status">Foto’s en filmpjes klaarzetten…</p>
@@ -369,15 +465,20 @@ async function checkBeforePlay(set,begin){
  async function check(){
   while(index<pending.length&&current()){
    const [id,video]=pending[index++];
-   if(video)await assetFor(id);else await openStill(id,current);
+   try{
+    if(video)await checkClip(id,current);else await openStill(id,current)
+   }catch{
+    const where=video?clipList(set).find(clip=>clip.id===id)?.where:null;
+    throw Error(video?'Het filmpje bij '+(where||'deze dia').toLowerCase()+' geeft geen beeld.':'Een foto kon niet worden geopend.')
+   }
    if(!current())return;
    bar.value=++done;label.textContent='Beeld controleren · '+done+' van '+files.length
   }
  }
  try{await Promise.all([check(),check()])}
- catch{
+ catch(error){
   if(!current())return;
-  modal('Beeld nog niet klaar',`<p>Een foto of filmpje kon niet worden geladen. Probeer het opnieuw. Blijft dit gebeuren, open dan de privélink of het complete hostbestand opnieuw.</p>
+  modal('Beeld nog niet klaar',`<p>${esc(error.message)} Probeer het opnieuw. Blijft dit gebeuren, open dan de privélink of het complete hostbestand opnieuw.</p>
    <div class="actions"><button type="button" class="btn primary" id="checkAgain">Opnieuw controleren</button>${btn('close','Terug','small')}</div>`);
   $('#checkAgain').onclick=()=>checkBeforePlay(set,begin);
   return
@@ -388,10 +489,14 @@ let projection=null,filmIndex=0,stillSource='',videoSource='',frameVersion=0,cyc
 function closePicture(){
  const screen=$('#projector');if(!screen)return;
  frameVersion++;clearTimeout(cycleTimer);
- screen.querySelector('video')?.pause();
+ const clip=screen.querySelector('video');
+ if(clip){
+  clip.onloadedmetadata=clip.onloadeddata=clip.onerror=clip.onvolumechange=clip.onended=null;
+  clip.pause();clip.removeAttribute('src');clip.load()
+ }
  screen.replaceChildren();screen.hidden=true;screen.className='';
  if(stillSource){URL.revokeObjectURL(stillSource);stillSource=''}
- if(videoSource.startsWith('blob:'))URL.revokeObjectURL(videoSource);
+ releaseVideo(videoSource);
  videoSource='';projection=null
 }
 function zoomPhoto(){
@@ -431,27 +536,37 @@ async function project(v,index=0,force=false){
  }
  try{
   if(picture.video){
-   const [blob,poster]=await Promise.all([assetFor(picture.video),picture.image?assetFor(picture.image).catch(()=>''):'']);
+   const poster=picture.image?await assetFor(picture.image).catch(()=>''):'';
    if(!current())return;
    const media=document.createElement('video');
-   media.controls=true;media.muted=true;media.defaultMuted=true;media.playsInline=true;media.autoplay=true;
+   media.controls=true;media.muted=true;media.defaultMuted=true;media.playsInline=true;media.autoplay=true;media.preload='auto';
    if(poster)media.poster=poster;
-   media.onloadedmetadata=()=>{layout(media,media.videoWidth,media.videoHeight);soundButton.disabled=false};
-   media.onvolumechange=()=>{soundButton.textContent=media.muted?'Met geluid':'Stil'};
-   let retried=false;
-   async function inlineVideo(){
-    const data=dataSource(new Uint8Array(await blob.arrayBuffer()),blob.type);
-    if(current())media.src=data
-   }
-   media.onerror=()=>{
+   media.onloadedmetadata=()=>layout(media,media.videoWidth,media.videoHeight);
+   media.onloadeddata=()=>{
     if(!current())return;
-    if(retried)return unavailable();
-    retried=true;inlineVideo().catch(unavailable)
+    clearTimeout(cycleTimer);soundButton.disabled=false;
+    layout(media,media.videoWidth,media.videoHeight);
+    media.play().catch(()=>{if(current()&&media.paused)message('Druk op afspelen in het filmpje.')})
    };
+   media.onvolumechange=()=>{soundButton.textContent=media.muted?'Met geluid':'Stil'};
+   let attempt=0;
+   async function attach(inline){
+    const token=++attempt;
+    clearTimeout(cycleTimer);
+    const url=await videoURL(picture.video,inline);
+    if(!current()||attempt!==token){releaseVideo(url);return}
+    releaseVideo(videoSource);videoSource=url;
+    const retry=()=>{
+     if(!current()||attempt!==token)return;
+     media.onerror=null;clearTimeout(cycleTimer);
+     if(!inline&&url.startsWith('blob:'))attach(true).catch(unavailable);
+     else{attempt++;inlineVideos.delete(picture.video);checkedVideos.delete(picture.video);unavailable()}
+    };
+    media.onerror=retry;cycleTimer=setTimeout(retry,12000);
+    media.src=url;media.load()
+   }
    pane.replaceChildren(media);
-   if(typeof URL.createObjectURL==='function'){
-    videoSource=URL.createObjectURL(blob);media.src=videoSource
-   }else{retried=true;await inlineVideo()}
+   await attach(false)
   }else{
    const photo=await openStill(picture.image,current,true);
    if(!current()||!photo)return;
@@ -481,18 +596,31 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#projector.enlar
 async function unpackShow(fragment,progress){
  const match=/^#host=([a-f0-9]{20})\.(\d{1,3})\.([\w-]{43})$/.exec(fragment);
  if(!match||+match[2]>240||+match[2]<1)throw Error('Controleer of je de hele hostlink hebt geopend.');
- const [,id,qty,encoded]=match,chunkCount=Number(qty);
+ // The existing private invitation follows the latest edition. Saved rooms
+ // retain their own media IDs. The fragment and key never leave this browser.
+ const [,requested,qty,encoded]=match;
+ const latest=requested==='879bd8ee591d1423c44a'&&Number(qty)===38;
+ const id=latest?'a5c29fb35c6f0f9013b5':requested,chunkCount=latest?67:Number(qty);
  const raw=Uint8Array.from(atob(encoded.replace(/-/g,'+').replace(/_/g,'/')+'='),x=>x.charCodeAt(0));
  const secret=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
  const parts=[];let next=0,done=0;
  async function worker(){
   while(next<chunkCount){
    const n=next++;
-   const response=await fetch('show/'+id+'/'+n+'.bin',{credentials:'omit',referrerPolicy:'no-referrer'});
-   if(!response.ok)throw Error('De quiz is nog niet bereikbaar. Controleer je verbinding en probeer het opnieuw.');
-   const bytes=new Uint8Array(await response.arrayBuffer());
    const additionalData=new TextEncoder().encode('dlr7:'+id+':'+chunkCount+':'+n);
-   parts[n]=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData},secret,bytes.subarray(12));
+   for(let attempt=0;attempt<3;attempt++){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+    try{
+     const response=await fetch('show/'+id+'/'+n+'.bin',{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:attempt?'reload':'default'});
+     if(!response.ok)throw Error('Onderdeel ontbreekt.');
+     const bytes=new Uint8Array(await response.arrayBuffer());
+     parts[n]=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData},secret,bytes.subarray(12));
+     break
+    }catch{
+     if(attempt===2)throw Error('Onderdeel '+(n+1)+' van '+chunkCount+' kon niet worden geladen. Probeer opnieuw of open het gedownloade hostbestand.');
+     await new Promise(resolve=>setTimeout(resolve,450*(attempt+1)))
+    }finally{clearTimeout(timer)}
+   }
    progress(++done,chunkCount)
   }
  }
@@ -533,7 +661,7 @@ async function loadPrivateShow(){
    if(revision!==loadRevision)return;
    saved=putLocal('powerpoint',pack)
   }catch{if(revision!==loadRevision)return}
-  temporaryAssets=assets;readyMedia.clear();checkedPhotos.clear()
+  temporaryAssets=assets;readyMedia.clear();checkedPhotos.clear();checkedVideos.clear();inlineVideos.clear()
   pendingShow='';
   sessionDeck=pack;questions=defaultQuestions();templateName=pack.name;
   home();privateCover(pack,saved)
@@ -552,6 +680,7 @@ function privateCover(pack,saved){
  <h1 class="light">${esc(quizTitle(pack.name))}</h1>
  <div class="deckStats">${tag(rounds+' rondes')}${tag(pack.questions.length+' vragen')}${tag(pack.photos+' foto’s')}${tag(pack.videos+' filmpjes')}</div>
  <div class="actions">${btn('host',icon('play')+' Quiz hosten','primary')}${btn('demo','Test met de groep')}</div>
+ ${pack.videos?btn('testMedia','Beeld en geluid testen','small'):''}
  ${restoreButton()}
  <button class="rules" data-a="presentation">${icon('edit')} PowerPoint bekijken of vervangen</button>
  <p class="light">Deel alleen de QR-code uit de lobby met je vrienden.</p>

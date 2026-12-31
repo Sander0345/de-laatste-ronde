@@ -108,7 +108,7 @@ function bindHost(){
    pub=hex(relayKeys().publicKey);
    if(!relayHost)relayHost=new RelayHost()
   }
-  roomLink=location.href.split(/[?#]/)[0]+'?v=7.4'+fragment(room,pub);
+  roomLink=location.href.split(/[?#]/)[0]+'?v=7.5'+fragment(room,pub);
   const qr=qrcode(0,'M');qr.addData(roomLink);qr.make();qrMarkup=qr.createSvgTag(5,20);
   update()
  });
@@ -528,6 +528,7 @@ document.addEventListener('click',async e=>{
  case 'zoom':zoomPhoto();break;
  case 'nextPhoto':nextPhoto();break;
  case 'videoSound':videoSound();break;
+ case 'testMedia':mediaTest();break;
  case 'retryPack':loadPrivateShow();break;
  case 'newHost':host();break;
  case 'resume':resume(String(i));break;
