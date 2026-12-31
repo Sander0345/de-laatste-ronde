@@ -65,7 +65,7 @@ function badge(p){
  return `<img alt="" draggable="false" class="monster portrait" src="portretten/${who}.webp" width="540" height="540">`
 }
 function titleArt(){
- return `<h1 class="logo" aria-label="De Laatste Ronde, Oud en Nieuw 2026"><svg viewBox="0 0 640 350" aria-hidden="true">
+ return `<h1 class="logo" aria-label="De Cherso boes kroes, Oud en Nieuw 2026"><svg viewBox="0 0 640 350" aria-hidden="true">
  <g stroke="${ink}" stroke-width="7" stroke-linejoin="round" fill="${gold}">
  <path d="M48 108L8 59L57 73L25 16L113 69M548 58L601 15L592 66L633 55L589 126"/>
  <path d="M52 214L14 246L52 252L23 299L101 262M576 203L630 224L601 240L633 274L554 249"/>
@@ -75,9 +75,9 @@ function titleArt(){
  <path d="M69 274L232 266L266 270L457 260L473 298L481 282L475 271L495 261L590 253L591 262L501 270L473 313L452 270L263 281L229 277L67 291Z" fill="#d9cfba"/>
  <path d="M44 100L56 202L59 120M552 51L583 49L584 96L579 54M69 264L64 236L66 265Z" fill="${ink}"/>
  <g transform="rotate(-3 320 170)" font-family="Bangers,Impact,sans-serif" text-anchor="middle" fill="${ink}">
- <text x="317" y="162" font-size="108" letter-spacing="3" textLength="473" lengthAdjust="spacingAndGlyphs" stroke="${ink}" stroke-width="2">DE LAATSTE</text>
- <text x="318" y="271" font-size="143" letter-spacing="4" textLength="433" lengthAdjust="spacingAndGlyphs" stroke="${ink}" stroke-width="13" stroke-linejoin="round">RONDE</text>
- <text x="314" y="264" font-size="143" letter-spacing="4" textLength="433" lengthAdjust="spacingAndGlyphs" stroke="${ink}" stroke-width="10" paint-order="stroke" stroke-linejoin="round" fill="${gold}">RONDE</text>
+ <text x="317" y="162" font-size="108" letter-spacing="3" textLength="473" lengthAdjust="spacingAndGlyphs" stroke="${ink}" stroke-width="2">DE CHERSO</text>
+ <text x="318" y="265" font-size="116" letter-spacing="2" textLength="438" lengthAdjust="spacingAndGlyphs" stroke="${ink}" stroke-width="11" stroke-linejoin="round">BOES KROES</text>
+ <text x="314" y="259" font-size="116" letter-spacing="2" textLength="438" lengthAdjust="spacingAndGlyphs" stroke="${ink}" stroke-width="8" paint-order="stroke" stroke-linejoin="round" fill="${gold}">BOES KROES</text>
  </g>
  <g transform="rotate(3 314 47)"><path d="M149 14L491 10L477 69L159 71Z" fill="${ink}"/><text x="320" y="55" font-family="Bangers,Impact" font-size="39" text-anchor="middle" letter-spacing="2.1" fill="${paper}">OUD &amp; NIEUW <tspan fill="${gold}">2026</tspan></text></g>
  <path d="M70 213L89 203M72 226L90 224M78 242L92 235M548 189L570 179M550 201L575 200M549 213L569 224" stroke="${ink}" stroke-width="6" stroke-linecap="round"/>

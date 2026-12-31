@@ -174,18 +174,20 @@ async function readPhoto(id){
   req.onerror=()=>reject(req.error)
  })
 }
+// Houd de brondata en de namen van andere presentaties intact.
+function quizTitle(name){return name==='Cherso boes kroes'?'De Cherso boes kroes':name}
 function savedDeck(){
  const pack=sessionDeck||getLocal('powerpoint');
  return pack?.questions?.length&&pack.questions.every(validQuestion)?includeNewFaces(pack):null
 }
 function importButton(){
  const pack=savedDeck();
- return btn('presentation',pack?esc(pack.name)+' · '+pack.questions.length+' vragen':'PowerPoint inladen','deckButton')
+ return btn('presentation',pack?esc(quizTitle(pack.name))+' · '+pack.questions.length+' vragen':'PowerPoint inladen','deckButton')
 }
 function deckDialog(){
  const pack=savedDeck();
  const info=pack?`<div class="deckStats">${tag(roundNumber(pack.questions,pack.questions.length-1)+1+' rondes')}${tag(pack.questions.length+' vragen')}${tag(pack.photos+' foto’s')}${tag(pack.videos+' filmpjes')}</div>`:'';
- modal(pack?esc(pack.name):'PowerPoint',`${info}
+ modal(pack?esc(quizTitle(pack.name)):'PowerPoint',`${info}
  ${pack&&role==='home'?`<div class="actions">${btn('host',icon('play')+' Quiz hosten','primary')}${btn('demo','Test met de groep','small')}</div>`:''}
  <div id="importStatus" role="status"></div>
  ${pack&&pack.unresolved.length?`<p>Nog geen antwoord bij vraag ${pack.unresolved.join(' en ')}. Vul dit in bij Vragen in de lobby. Tot die tijd telt de vraag niet mee.</p>`:''}
@@ -254,7 +256,7 @@ function sceneScreen(v){
  const ahead=slide<pages.length-1?'Verder':phase==='opening'?'Eerste vraag':idx===questions.length-1?'Eindstand':'Tussenstand';
  const lines=scene.rules?['Iedereen speelt voor zichzelf.','Gebruik je telefoon om te antwoorden.','Als iedereen heeft gekozen, heb je nog drie seconden om te wisselen.',sips?`Per fout antwoord ${sipCount} ${sipCount===1?'slok':'slokken'}. Water telt ook.`:'Een goed antwoord levert 100 punten op.']:scene.lines;
  return `<section class="scenePage stack">${tag(phase==='break'?'Tussendoor':scene.rules?'Zo speel je mee':'Oud &amp; nieuw')}
- <h2 class="light">${esc(scene.title)}</h2>
+ <h2 class="light">${esc(quizTitle(scene.title))}</h2>
  ${lines.length?`<div class="box sceneText">${lines.map(s=>`<p>${esc(s)}</p>`).join('')}</div>`:''}
  ${btn('next',ahead+' '+icon('next'),'primary')}</section>`
 }
@@ -410,7 +412,7 @@ function privateCover(pack,saved){
  const rounds=roundNumber(pack.questions,pack.questions.length-1)+1;
  page(`<section class="stack showCover">
  ${tag('Oud &amp; nieuw · 2026 / 2027')}
- <h1 class="light">${esc(pack.name)}</h1>
+ <h1 class="light">${esc(quizTitle(pack.name))}</h1>
  <div class="deckStats">${tag(rounds+' rondes')}${tag(pack.questions.length+' vragen')}${tag(pack.photos+' foto’s')}${tag(pack.videos+' filmpjes')}</div>
  <div class="actions">${btn('host',icon('play')+' Quiz hosten','primary')}${btn('demo','Test met de groep')}</div>
  ${restoreButton()}

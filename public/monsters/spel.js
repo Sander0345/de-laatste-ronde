@@ -108,7 +108,7 @@ function bindHost(){
    pub=hex(relayKeys().publicKey);
    if(!relayHost)relayHost=new RelayHost()
   }
-  roomLink=location.href.split(/[?#]/)[0]+'?v=7.2'+fragment(room,pub);
+  roomLink=location.href.split(/[?#]/)[0]+'?v=7.3'+fragment(room,pub);
   const qr=qrcode(0,'M');qr.addData(roomLink);qr.make();qrMarkup=qr.createSvgTag(5,20);
   update()
  });
@@ -462,7 +462,7 @@ function saveRoster(){
  seq++;dlg.close();update()
 }
 function questionsEditor(){
- modal('Quizvragen',`<p>${esc(templateName)}. Aanpassingen blijven bewaard bij deze kamer op dit apparaat.</p>
+ modal('Quizvragen',`<p>${esc(quizTitle(templateName))}. Aanpassingen blijven bewaard bij deze kamer op dit apparaat.</p>
  <div class="actions">${btn('newQ',icon('plus')+' Eigen vraag','primary small')}${btn('resetQ','Standaardset terug','small')}${importButton()}</div>
  <ol>${questions.map((q,i)=>`<li><button type="button" style="text-align:left;padding:9px" data-a="editQ" data-id="${i}">${icon('edit')} ${q.k===null?'Nog open · ':''}${esc(q.q)}</button></li>`).join('')}</ol>
  <div class="actions">${btn('close','Klaar','primary')}</div>`)
