@@ -56,8 +56,11 @@ function monster(n,style=n){
 }
 // Portrait numbers are stable, including in paused rooms. 0–7 are the original monsters.
 const castNames=['Sander','Anna','Kyra','Jette','Swen','Manu','Iris','Sam','Sem','Anouk','Teun'];
-const castColors=['#7cc582','#e89dc7','#7dcbe5','#f5d462','#f39b69','#96b1f1','#caa6ee','#ee8a8b','#71d2b6','#ffa885','#a6d86b'];
-function portraitOf(p){return Number.isInteger(p.look)?castNames[p.look-100]:null}
+// Keep original indices for saved games and older questions with portraits.
+const portraitNames=[...castNames,'Milan'];
+const activeNames=portraitNames.filter(name=>name!=='Kyra'&&name!=='Jette');
+const castColors=['#7cc582','#e89dc7','#7dcbe5','#f5d462','#f39b69','#96b1f1','#caa6ee','#ee8a8b','#71d2b6','#ffa885','#a6d86b','#7bcde4'];
+function portraitOf(p){return Number.isInteger(p.look)?portraitNames[p.look-100]:null}
 function paperFor(p){return portraitOf(p)?castColors[p.look-100]:skins[p.color%8][0]}
 function badge(p){
  const who=portraitOf(p);
@@ -93,6 +96,6 @@ function decorate(){
  shards+=`<svg viewBox="0 0 40 40" style="left:${x}%;top:${y}%;width:${i%4?10+random()*11:20+random()*17}px;transform:rotate(${random()*120}deg)" fill="${col}" stroke="${ink}" stroke-width="${i%4?0:3}"><path d="${i%4?i%2?'M14 3L29 3L24 36L12 38Z':'M6 30L18 5L31 31Z':'M20 0L25 14L39 20L25 25L20 40L15 25L1 20L15 14Z'}"/></svg>`
  }
  document.querySelector('#sprinkles').innerHTML=shards;
- document.querySelector('#spectators').innerHTML=[0,2,4,8].map((face,n)=>`<div class="peek p${n}"><div>${badge({look:100+face})}</div></div>`).join('');
+ document.querySelector('#spectators').innerHTML=[0,portraitNames.indexOf('Milan'),4,8].map((face,n)=>`<div class="peek p${n}"><div>${badge({look:100+face})}</div></div>`).join('');
 }
 

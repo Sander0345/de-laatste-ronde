@@ -345,6 +345,13 @@ body:has(.gang){overflow-x:hidden}
  .portraitGrid .cast .portrait{width:min(95%,13svh)}
  .portraitGrid .cast small{font-size:15px;padding:4px 8px;top:24%}
 }
+/* Ten seats: balance the last row on phones, use two rows on wide screens. */
+@media(max-width:689px){
+ .portraitGrid>.cast:nth-child(10):last-child{grid-column:2}
+}
+@media(min-width:690px){
+ .roster.portraitGrid:has(>.cast:nth-child(10):last-child){grid-template-columns:repeat(5,minmax(0,1fr))}
+}
 /* Prijsuitreiking */
 #stage:has(.ceremony,.totals){padding:74px 4vw 28px;gap:12px}
 body:has(.ceremony){--bg1:#623786;--bg2:#241b48;--bg3:#100f23}

@@ -251,6 +251,12 @@ async function importDeck(file){
   inform(err.message||'Inladen mislukt. Kies een geldig .pptx-bestand.')
  }finally{loadingDeck=false;active.forEach(b=>b.disabled=false);dlg.removeEventListener('cancel',keep)}
 }
+function addEncore(pack,video){
+ const pages=pack.questions.at(-1).after;
+ if(pages.some(page=>page.encore))return;
+ pages.push({title:'Nog eentje dan!',lines:[],pictures:[{video,image:''}],encore:true});
+ pack.videos++
+}
 function roundEnds(set,i){
  if(i===set.length-1)return true;
  const boundary=q=>q.after?.some(scene=>!scene.interlude);
@@ -265,9 +271,9 @@ function extraPage(){
 function sceneScreen(v){
  if(!isHost())return `${tag(v.phase==='break'?'Tussendoor':'De quiz begint')}<h2 class="light">Kijk naar het grote scherm</h2>`;
  const scene=extraPage(),pages=phase==='opening'?openingPages():questions[idx].after;
- const ahead=slide<pages.length-1?'Verder':phase==='opening'?'Eerste vraag':idx===questions.length-1?'Eindstand':roundEnds(questions,idx)?'Tussenstand':'Volgende vraag';
+ const ahead=pages[slide+1]?.encore?'Slotfilmpje':slide<pages.length-1?'Verder':phase==='opening'?'Eerste vraag':idx===questions.length-1?'Eindstand':roundEnds(questions,idx)?'Tussenstand':'Volgende vraag';
  const lines=scene.rules?['Iedereen speelt voor zichzelf.','Gebruik je telefoon om te antwoorden.','Als iedereen heeft gekozen, heb je nog drie seconden om te wisselen.',sips?`Per fout antwoord ${sipCount} ${sipCount===1?'slok':'slokken'}. Water telt ook.`:'Een goed antwoord levert 100 punten op.']:scene.lines;
- return `<section class="scenePage stack">${tag(phase==='break'?'Tussendoor':scene.rules?'Zo speel je mee':'Oud &amp; nieuw')}
+ return `<section class="scenePage stack">${tag(scene.encore?'De finale':phase==='break'?'Tussendoor':scene.rules?'Zo speel je mee':'Oud &amp; nieuw')}
  <h2 class="light">${esc(quizTitle(scene.title))}</h2>
  ${lines.length?`<div class="box sceneText">${lines.map(s=>`<p>${esc(s)}</p>`).join('')}</div>`:''}
  ${btn('next',ahead+' '+icon('next'),'primary')}</section>`
@@ -603,10 +609,14 @@ async function unpackShow(fragment,progress){
  const id=latest?'a5c29fb35c6f0f9013b5':requested,chunkCount=latest?67:Number(qty);
  const raw=Uint8Array.from(atob(encoded.replace(/-/g,'+').replace(/_/g,'/')+'='),x=>x.charCodeAt(0));
  const secret=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
- const parts=[];let next=0,done=0;
+ // Append a separately authenticated clip to this edition only.
+ const hasEncore=id==='a5c29fb35c6f0f9013b5'&&chunkCount===67;
+ const total=chunkCount+Number(hasEncore);
+ const parts=[];let encoreBytes,next=0,done=0;
  async function worker(){
-  while(next<chunkCount){
-   const n=next++;
+  while(next<total){
+   const n=next===chunkCount?'encore':next;
+   next++;
    const additionalData=new TextEncoder().encode('dlr7:'+id+':'+chunkCount+':'+n);
    for(let attempt=0;attempt<3;attempt++){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
@@ -614,14 +624,15 @@ async function unpackShow(fragment,progress){
      const response=await fetch('show/'+id+'/'+n+'.bin',{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:attempt?'reload':'default'});
      if(!response.ok)throw Error('Onderdeel ontbreekt.');
      const bytes=new Uint8Array(await response.arrayBuffer());
-     parts[n]=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData},secret,bytes.subarray(12));
+     const decoded=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData},secret,bytes.subarray(12));
+     if(n==='encore')encoreBytes=decoded;else parts[n]=decoded;
      break
     }catch{
-     if(attempt===2)throw Error('Onderdeel '+(n+1)+' van '+chunkCount+' kon niet worden geladen. Probeer opnieuw of open het gedownloade hostbestand.');
+     if(attempt===2)throw Error((n==='encore'?'Het slotfilmpje':'Onderdeel '+(n+1)+' van '+total)+' kon niet worden geladen. Probeer opnieuw of open het gedownloade hostbestand.');
      await new Promise(resolve=>setTimeout(resolve,450*(attempt+1)))
     }finally{clearTimeout(timer)}
    }
-   progress(++done,chunkCount)
+   progress(++done,total)
   }
  }
  await Promise.all([worker(),worker(),worker()]);
@@ -636,6 +647,11 @@ async function unpackShow(fragment,progress){
   assets.set(name,new Blob([await body.slice(start,start+size).arrayBuffer()],{type}));start+=size
  }
  if(start!==body.size)throw Error('Onvolledig quizbestand.');
+ if(hasEncore){
+  const key=id+'/encore.mp4';
+  assets.set(key,new Blob([encoreBytes],{type:'video/mp4'}));
+  addEncore(pack,key)
+ }
  pack.private=true;
  return {pack,assets}
 }

@@ -7,7 +7,10 @@ const tag=t=>`<div class="tag">${t}</div>`;
 const actor=p=>`<div class="actor">${badge(p)}</div>`;
 function rosterDefault(){
  const partners={Anna:'Sander',Iris:'Sam'};
- return castNames.map((name,i)=>({name,color:i%8,look:100+i,behind:partners[name]?castNames.indexOf(partners[name]):null}))
+ return activeNames.map(name=>{
+  const portrait=portraitNames.indexOf(name);
+  return {name,color:portrait%8,look:100+portrait,behind:partners[name]?activeNames.indexOf(partners[name]):null}
+ })
 }
 let roster=rosterDefault(),questions=defaultQuestions(),seconds=25,speak=!!window.speechSynthesis,sips=true,sound=true;
 let role='home',peer=null,link=null,room='',connections=new Map(),players=[],phase='lobby',idx=0,ends=0,seq=0;
@@ -108,7 +111,7 @@ function bindHost(){
    pub=hex(relayKeys().publicKey);
    if(!relayHost)relayHost=new RelayHost()
   }
-  roomLink=location.href.split(/[?#]/)[0]+'?v=7.5'+fragment(room,pub);
+  roomLink=location.href.split(/[?#]/)[0]+'?v=7.6'+fragment(room,pub);
   const qr=qrcode(0,'M');qr.addData(roomLink);qr.make();qrMarkup=qr.createSvgTag(5,20);
   update()
  });
@@ -445,7 +448,7 @@ document.addEventListener('change',e=>{
 function styleEditor(){
  const p=slotDraft[slotEdit];
  modal('Kies een poppetje',`<div class="stack"><h3>${esc(p.name)}</h3>
- <div class="faceChoices">${castNames.map((name,i)=>`<button type="button" aria-label="${name}" title="${name}" style="--card:${castColors[i]}" aria-pressed="${p.look===100+i}" data-a="face" data-id="${i}">${badge({look:100+i})}</button>`).join('')}</div>
+ <div class="faceChoices">${activeNames.map(name=>{const i=portraitNames.indexOf(name);return `<button type="button" aria-label="${name}" title="${name}" style="--card:${castColors[i]}" aria-pressed="${p.look===100+i}" data-a="face" data-id="${i}">${badge({look:100+i})}</button>`}).join('')}</div>
  ${portraitOf(p)?btn('lookNext','Eigen monster maken','small'):`${actor(p)}<div class="row">${btn('color','Andere vorm','small')}${btn('lookNext','Ander gezicht','small')}</div>`}
  ${btn('rosterBack','Klaar','primary')}</div>`)
 }
@@ -563,7 +566,7 @@ document.addEventListener('click',async e=>{
  case 'settings':settings();break;
  case 'roster':slotDraft=roster.map((p,original)=>({...p,original}));rosterEditor();break;
  case 'look':readDraft();slotEdit=i;styleEditor();break;
- case 'face':if(castNames[i])slotDraft[slotEdit].look=100+i;styleEditor();break;
+ case 'face':if(activeNames.includes(portraitNames[i]))slotDraft[slotEdit].look=100+i;styleEditor();break;
  case 'lookNext':slotDraft[slotEdit].look=portraitOf(slotDraft[slotEdit])?0:(slotDraft[slotEdit].look+1)%8;styleEditor();break;
  case 'color':slotDraft[slotEdit].color=(slotDraft[slotEdit].color+1)%8;styleEditor();break;
  case 'rosterBack':rosterEditor();break;
