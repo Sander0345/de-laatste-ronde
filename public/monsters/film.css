@@ -11,6 +11,8 @@
 .filmCard{position:relative;display:grid;gap:8px;width:min(34vw,calc(70svh * var(--ratio) + 22px));padding:10px 10px 6px;border:4px solid var(--ink);background:var(--cream);box-shadow:6px 9px var(--ink);transform:rotate(-2.6deg);border-radius:4px}
 .filmCard:before{content:"";position:absolute;left:34%;top:-16px;width:32%;height:34px;background:repeating-linear-gradient(90deg,#ffdd51 0 7px,#ffda44 7px 10px);opacity:.94;z-index:1;transform:rotate(6deg);clip-path:polygon(0 0,100% 1%,98% 17%,100% 35%,97% 54%,100% 72%,97% 88%,100% 100%,0 97%,2% 83%,0 71%,2% 55%,0 39%,3% 26%)}
 .mediaWindow{position:relative;width:100%;aspect-ratio:var(--ratio);overflow:hidden;background:var(--ink);border:2px solid var(--ink)}
+.mediaWindow>[role]{display:grid;place-content:center;position:absolute;inset:0;gap:12px;padding:8px;color:var(--cream);font-size:clamp(18px,2vw,32px);line-height:1.15;text-align:center;cursor:default}
+.mediaWindow>[role] .btn{margin:12px auto 0}
 .mediaWindow img,.mediaWindow video{position:absolute;inset:0;width:100%;height:100%;display:block}
 .still .mediaWindow{cursor:zoom-in}
 .enlarged.still .mediaWindow{cursor:zoom-out}

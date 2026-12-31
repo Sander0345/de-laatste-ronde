@@ -108,7 +108,7 @@ function bindHost(){
    pub=hex(relayKeys().publicKey);
    if(!relayHost)relayHost=new RelayHost()
   }
-  roomLink=location.href.split(/[?#]/)[0]+'?v=7.3'+fragment(room,pub);
+  roomLink=location.href.split(/[?#]/)[0]+'?v=7.4'+fragment(room,pub);
   const qr=qrcode(0,'M');qr.addData(roomLink);qr.make();qrMarkup=qr.createSvgTag(5,20);
   update()
  });
@@ -222,7 +222,7 @@ function next(force=false){
  if(closing&&ends>Date.now())return;
  const previous=slide,q=questions[idx];
  quiet();resetShow();clearTimeout(revealTask);closing=false;
- if(phase==='lobby')return startGame();
+ if(phase==='lobby')return checkBeforePlay(questions,()=>{if(phase==='lobby'&&ready)startGame()});
  if(phase==='intro'&&idx===0&&openingPages().length){phase='opening';seq++;update();return}
  if(phase==='reveal'&&q.after?.length){phase='break';seq++;update();return}
  if(phase==='opening'&&previous+1<openingPages().length||phase==='break'&&previous+1<q.after.length){
@@ -554,7 +554,7 @@ document.addEventListener('click',async e=>{
   else if(phase==='reveal'){stopShow();showPaused=!showPaused;update()}
   break;
  case 'test':if(!live().length)confirmAction('Testquiz starten?','Je speelt tegen de andere poppetjes. Na de test open je een nieuwe kamer met een andere code.','demo','Test starten');break;
- case 'demo':host(true);break;
+ case 'demo':checkBeforePlay(role==='home'?defaultQuestions():questions,()=>host(true));break;
  case 'copy':try{await navigator.clipboard.writeText(roomLink);message('Speellink gekopieerd.')}catch{modal('Speellink',`<input readonly value="${esc(roomLink)}">`);dlg.querySelector('input').select()}break;
  case 'claim':if(link?.open){el.disabled=true;send(link,{t:'claim',id:i,rev:last.rev})}else lost();break;
  case 'release':send(link,{t:'release'});break;
